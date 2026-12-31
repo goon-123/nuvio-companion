@@ -3,6 +3,9 @@
 mkdir -p build/tv
 app=$1
 look() { # name: a picture into the log, and the words on screen
+  if ! timeout 20 adb shell true; then
+    echo "The emulator is gone, before $1"; tail -20 emulator.log; free -m; df -h /; sudo dmesg | tail -5; exit 1
+  fi
   adb exec-out screencap -p > "build/tv/$1.png"
   convert "build/tv/$1.png" -resize 720x -quality 45 "build/tv/$1.jpg"
   data=$(base64 -w0 "build/tv/$1.jpg"); n=$(( (${#data} + 3999) / 4000 ))
@@ -46,7 +49,7 @@ pair 4-manual
 debugging 5-manual movie
 
 # Auto Stream Selection: Auto-play first source, written where Nuvio keeps its settings.
-adb root; sleep 4; adb wait-for-device
+adb root; sleep 4; timeout 60 adb wait-for-device
 adb shell am force-stop "$app"
 store="/data/data/$app/files/datastore/player_settings.preferences_pb"
 adb pull "$store" build/tv/settings > /dev/null || : > build/tv/settings
