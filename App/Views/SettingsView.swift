@@ -44,7 +44,7 @@ struct SettingsView: View {
                         Button("Connect") { Task { await tv.checkDebugging() } }.disabled(tv.tv == nil || tv.debugging == .checking || tv.debugging == .asking)
                     }
                 } header: { Text("USB debugging") } footer: {
-                    Text("Goes straight to the exact episode's streams. On the TV: Settings, System, About, press OK on “Android TV OS build” seven times. Then System, Developer options, turn on USB debugging.\n\nTo start by itself, set Auto Stream Selection in Nuvio's playback settings to Auto-play first source.\n\nAny device on your Wi-Fi can ask the TV for this access, so only allow ones you know.")
+                    Text("Goes straight to the exact episode's streams. On the TV: Settings, System, About, press OK on “Android TV OS build” seven times. Then System, Developer options, turn on USB debugging.\n\nTo start by itself, choose the first stream in Nuvio's playback settings: Stream selection in Essential mode, Auto Stream Selection in Advanced.\n\nAny device on your Wi-Fi can ask the TV for this access, so only allow ones you know.")
                 }
                 Section { } footer: { Text("Companion \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). Not made by Nuvio or Simkl. Catalog data from Simkl and Cinemeta.") }
             }

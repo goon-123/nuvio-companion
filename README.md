@@ -20,7 +20,7 @@ Sideload the unsigned IPA from [Releases](https://github.com/goon-123/nuvio-comp
 | Set up | Enter a code once | Turn it on in the TV's Developer options |
 | Opens | The title's page, then presses Play | The movie's or exact episode's streams |
 
-Either way, playback starts by itself only when Nuvio's Auto Stream Selection is set to Auto-play first source. With more than one Nuvio profile, turn on Remember Last Profile.
+Either way, playback starts by itself only when Nuvio is set to choose the first stream. That's under Playback in its settings: Stream selection in Essential mode, Auto Stream Selection in Advanced. With more than one Nuvio profile, turn on Remember Last Profile.
 
 ## Simkl
 

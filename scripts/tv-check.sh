@@ -49,18 +49,27 @@ debugging() { # name title: the app's own code
 pair 4-manual
 debugging 5-manual movie
 
-# Auto Stream Selection: Auto-play first source, written where Nuvio keeps its settings.
-adb root; sleep 4; timeout 60 adb wait-for-device
-adb shell am force-stop "$app"
-store="/data/data/$app/files/datastore/player_settings.preferences_pb"
-adb pull "$store" build/tv/settings > /dev/null || : > build/tv/settings
-python3 -c "
-key, value = b'stream_auto_play_mode', b'FIRST_STREAM'
-text = b'\x2a' + bytes([len(value)]) + value
-entry = b'\x0a' + bytes([len(key)]) + key + b'\x12' + bytes([len(text)]) + text
-open('build/tv/settings', 'ab').write(b'\x0a' + bytes([len(entry)]) + entry)"
-adb push build/tv/settings "$store" > /dev/null
-adb shell "chown \$(stat -c %u:%g /data/data/$app/files/datastore) $store; restorecon $store; ls -l $store"
+# Stream selection: First stream, set in Nuvio's own menus.
+focused() { # the words on what's focused
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | python3 -c "
+import sys, xml.etree.ElementTree as T
+words = [n.get(k) for f in T.fromstring(sys.stdin.read().strip()).iter('node') if f.get('focused') == 'true' for n in f.iter('node') for k in ('text', 'content-desc') if n.get(k)]
+print('|'.join(words))" 2> /dev/null
+}
+seek() { # key words: presses the key until the words are focused
+  for i in $(seq 1 14); do
+    now=$(focused); echo "TV menu: $now"
+    case "$now" in *"$2"*) return;; esac
+    key "$1"; sleep 1
+  done
+}
+adb shell am force-stop "$app"; sleep 1
+adb shell monkey -p "$app" -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+sleep 15; key 21; sleep 2
+seek 20 Settings; key 23; sleep 4
+seek 20 Playback; key 22; sleep 2
+seek 20 "Stream selection"; key 23; sleep 3; look 5b-setting
 
 pair 6-auto
 debugging 7-auto movie

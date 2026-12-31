@@ -10,11 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tv:
-    name: Emulator ${{ matrix.api }}
+    name: Emulator ${{ matrix.api }}, try ${{ matrix.try }}
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 33, 34]
+        api: [31] # 33 and 34 crash on GitHub's machines, and 31 may.
+        try: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
