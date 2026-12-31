@@ -1,6 +1,7 @@
 import CompanionKit
 import Foundation
 import Observation
+import UIKit
 
 /// The TV: finding it, pairing with it, controlling it, and opening titles on it.
 @MainActor @Observable
@@ -111,6 +112,13 @@ final class TVModel {
         case .connecting where connecting != nil: return
         default: connect()
         }
+    }
+
+    /// Leaving the app. iOS ends the connection without telling anyone, and a key pressed into it later would be lost.
+    func suspend() {
+        guard !isDemo, playing == nil, phase == .connected || phase == .connecting else { return }
+        disconnect()
+        phase = .none
     }
 
     func connect() {
@@ -254,11 +262,23 @@ final class TVModel {
         // Over pairing Nuvio picks the episode, so which one it was isn't known.
         if tv != nil { model.remember(title, episode: useDebugging ? episode : nil) }
         playing?.cancel()
-        playing = Task { await open(title, episode: episode) }
+        // Asks iOS for the few seconds this takes, in case the phone is locked right after.
+        let extra = UIApplication.shared.beginBackgroundTask()
+        playing = Task {
+            await open(title, episode: episode)
+            if !Task.isCancelled {
+                // Lets the last key get out before the connection can close.
+                try? await Task.sleep(for: .milliseconds(500))
+                playing = nil
+                if UIApplication.shared.applicationState == .background { suspend() }
+            }
+            UIApplication.shared.endBackgroundTask(extra)
+        }
     }
 
     func stopWaiting() {
         playing?.cancel()
+        playing = nil
         isWaitingToPressPlay = false
         activity = nil
     }

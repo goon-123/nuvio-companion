@@ -47,6 +47,8 @@ public final class RemoteSession {
     private var imeCounter = 0
     private var fieldCounter = 0
     private var isClosed = false
+    private var isReady = false
+    private var isTooSlow = false
     private var startWaiter: CheckedContinuation<Void, Error>?
 
     public init(endpoint: NWEndpoint, identity: ClientIdentity) {
@@ -63,8 +65,7 @@ public final class RemoteSession {
         connection.onClose = { [weak self] error in
             guard let self else { return }
             self.isClosed = true
-            self.startWaiter?.resume(throwing: ATVError.connection(
-                "closed before ready — not paired? \(error.map { "\($0)" } ?? "")"))
+            self.startWaiter?.resume(throwing: self.closedError)
             self.startWaiter = nil
             self.onEvent?(.disconnected(error.map { "\($0)" }))
         }
@@ -72,15 +73,23 @@ public final class RemoteSession {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             queue.async {
                 // It can close before anyone waits, and a TV that never gets ready shouldn't be waited for forever.
-                if self.isClosed { return cont.resume(throwing: ATVError.connection("closed before ready — not paired?")) }
+                if self.isReady { return cont.resume() }
+                if self.isClosed { return cont.resume(throwing: self.closedError) }
                 self.startWaiter = cont
-                self.queue.asyncAfter(deadline: .now() + 8) { if self.startWaiter != nil { self.connection.cancel() } }
+                self.queue.asyncAfter(deadline: .now() + 8) {
+                    guard self.startWaiter != nil else { return }
+                    self.isTooSlow = true
+                    self.connection.cancel()
+                }
             }
         }
         // Key events sent right after remote_start are silently dropped by the TV (observed on
         // the Acer R4: dropped at 0ms, delivered at 300ms+), so settle briefly before returning.
         try await Task.sleep(nanoseconds: 500_000_000)
     }
+
+    /// A TV that doesn't know this phone hangs up; one that's only slow says nothing.
+    private var closedError: ATVError { .connection(isTooSlow ? "the TV took too long to answer" : "closed before ready — not paired?") }
 
     public func sendKey(_ key: KeyCode, direction: KeyDirection = .short) {
         send { $0.message(F.keyInject) { k in
@@ -151,6 +160,7 @@ public final class RemoteSession {
             let val = ping.uint(1) ?? 0
             send { $0.message(F.pingResponse) { $0.uint(1, val) } }
         } else if let start = msg.message(F.start) {
+            isReady = true
             startWaiter?.resume()
             startWaiter = nil
             onEvent?(.poweredOn(start.uint(1) == 1))

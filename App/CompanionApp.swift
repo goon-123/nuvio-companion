@@ -21,6 +21,7 @@ struct CompanionApp: App {
                 .preferredColorScheme(.dark)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .background { tv.suspend() }
             guard phase == .active else { return }
             tv.resume()
             Task { await model.refresh() }
