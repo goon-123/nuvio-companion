@@ -46,6 +46,7 @@ public final class RemoteSession {
     // The TV counts its text fields; an edit has to name the one that's open.
     private var imeCounter = 0
     private var fieldCounter = 0
+    private var isClosed = false
     private var startWaiter: CheckedContinuation<Void, Error>?
 
     public init(endpoint: NWEndpoint, identity: ClientIdentity) {
@@ -61,6 +62,7 @@ public final class RemoteSession {
         connection.onFrame = { [weak self] in self?.handle($0) }
         connection.onClose = { [weak self] error in
             guard let self else { return }
+            self.isClosed = true
             self.startWaiter?.resume(throwing: ATVError.connection(
                 "closed before ready — not paired? \(error.map { "\($0)" } ?? "")"))
             self.startWaiter = nil
@@ -68,7 +70,12 @@ public final class RemoteSession {
         }
         try await connection.start()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            queue.async { self.startWaiter = cont }
+            queue.async {
+                // It can close before anyone waits, and a TV that never gets ready shouldn't be waited for forever.
+                if self.isClosed { return cont.resume(throwing: ATVError.connection("closed before ready — not paired?")) }
+                self.startWaiter = cont
+                self.queue.asyncAfter(deadline: .now() + 8) { if self.startWaiter != nil { self.connection.cancel() } }
+            }
         }
         // Key events sent right after remote_start are silently dropped by the TV (observed on
         // the Acer R4: dropped at 0ms, delivered at 300ms+), so settle briefly before returning.

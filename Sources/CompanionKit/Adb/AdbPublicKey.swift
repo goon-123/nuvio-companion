@@ -5,7 +5,8 @@ enum AdbPublicKey {
     static func encode(modulus: Data, exponent: UInt32) -> Data? {
         guard modulus.count == 256, let top = modulus.first, top & 0x80 != 0 else { return nil }
         let bytes = [UInt8](modulus.reversed())
-        let n = (0..<64).map { word in (0..<4).reduce(UInt32(0)) { $0 | UInt32(bytes[word * 4 + $1]) << (8 * UInt32($1)) } }
+        var n = [UInt32](repeating: 0, count: 64)
+        for (index, byte) in bytes.enumerated() { n[index / 4] |= UInt32(byte) << UInt32(8 * (index % 4)) }
 
         // The inverse of n modulo 2^32, by Newton's method: each step doubles the right bits.
         var inverse: UInt32 = 1

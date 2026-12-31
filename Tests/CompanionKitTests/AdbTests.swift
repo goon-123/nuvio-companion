@@ -16,7 +16,11 @@ private final class FakeTV: AdbStream, @unchecked Sendable {
     }
 
     func write(_ data: Data) async throws {
-        func word(_ index: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(data[index * 4 + $1]) << (8 * UInt32($1)) } }
+        func word(_ index: Int) -> UInt32 {
+            var value: UInt32 = 0
+            for byte in 0..<4 { value |= UInt32(data[index * 4 + byte]) << UInt32(8 * byte) }
+            return value
+        }
         let payload = Data(data.dropFirst(24))
         XCTAssertEqual(Int(word(3)), payload.count)
         XCTAssertEqual(word(4), payload.reduce(0) { $0 + UInt32($1) }, "Older TVs check the sum")

@@ -50,7 +50,11 @@ struct AdbMessage: Equatable {
 
     static func read(from stream: AdbStream) async throws -> AdbMessage {
         let header = [UInt8](try await stream.read(exactly: 24))
-        func word(_ index: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(header[index * 4 + $1]) << (8 * UInt32($1)) } }
+        func word(_ index: Int) -> UInt32 {
+            var value: UInt32 = 0
+            for byte in 0..<4 { value |= UInt32(header[index * 4 + byte]) << UInt32(8 * byte) }
+            return value
+        }
         guard let command = Command(rawValue: word(0)), word(5) == word(0) ^ 0xffff_ffff, word(3) <= 1 << 20 else { throw AdbError.badAnswer }
         let payload = word(3) == 0 ? Data() : try await stream.read(exactly: Int(word(3)))
         return AdbMessage(command: command, first: word(1), second: word(2), payload: payload)
