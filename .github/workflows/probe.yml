@@ -14,14 +14,13 @@ jobs:
       - run: |
           get() { echo "=== $1"; curl -sL -m 20 -A 'nuvio-companion/0.1' -w '\n[%{http_code} %{size_download}]\n' "$1" | cut -c1-2200 | tail -c 2400; }
           q='client_id=&app-name=nuvio-companion&app-version=0.1'
-          get https://v3-cinemeta.strem.io/manifest.json
-          get https://v3-cinemeta.strem.io/catalog/movie/top.json
-          get https://v3-cinemeta.strem.io/catalog/series/top/genre=Animation.json
-          get 'https://v3-cinemeta.strem.io/catalog/series/top/search=breaking%20bad.json'
-          get https://v3-cinemeta.strem.io/meta/series/tt0903747.json
-          get https://v3-cinemeta.strem.io/meta/movie/tt0120737.json
-          for t in tv movies anime; do get "https://data.simkl.in/discover/trending/$t/week_100.json?$q"; done
-          get "https://api.simkl.com/movies/53536?extended=full&$q"
-          curl -s -m 20 -X POST -d 'client_id=x&scope=media:read' https://api.simkl.com/oauth2/device; echo
-          echo "=== nuvio release assets"
-          curl -s https://api.github.com/repos/NuvioMedia/NuvioTV/releases/latest | grep -E '"(tag_name|name|size)"'
+          curl -s "https://api.simkl.com/movies/53536?extended=full&$q" | python3 -c "import json,sys; d=json.load(sys.stdin); print(list(d)); print(json.dumps(d.get('users_recommendations',[])[:2])); print(json.dumps(d.get('similar',[])[:2])); print(d.get('ratings'))"
+          curl -s "https://api.simkl.com/tv/2090?extended=full&$q" | python3 -c "import json,sys; d=json.load(sys.stdin); print(list(d)); print(d.get('type'), d.get('ids')); print(json.dumps(d.get('users_recommendations',[])[:2]))"
+          get "https://api.simkl.com/search/id?imdb=tt0903747&$q"
+          get "https://api.simkl.com/search/id?imdb=tt7441658&$q"
+          get "https://api.simkl.com/search/id?imdb=tt0120737&$q"
+          curl -si "https://api.simkl.com/redirect?to=simkl&imdb=tt0903747&$q" | head -20
+          get "https://api.simkl.com/search/anime?q=frieren&limit=2&extended=full&$q"
+          curl -sI https://simkl.in/posters/21/2147497789b8818986_m.webp | head -5
+          curl -sI https://simkl.in/fanart/21/215388991b54e9b7f4_medium.webp | head -3
+          curl -sI https://images.metahub.space/poster/medium/tt0120737/img | head -3
