@@ -2,7 +2,7 @@ name: Nuvio on Android TV
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/tv.yml, scripts/tv-check.sh, Sources/CompanionKit/Nuvio.swift, Sources/CompanionKit/Adb/**, Tests/CompanionKitTests/LiveTVTests.swift]
+    paths: [.github/workflows/tv.yml, scripts/tv-check.sh, Sources/CompanionKit/Nuvio.swift, Sources/CompanionKit/Adb/**, Tests/CompanionKitTests/LiveTVTests.swift, Tests/TVAddon/**]
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,10 @@ jobs:
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
           adb shell getprop ro.adb.secure
           adb install -g nuvio.apk
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null
       - name: Open titles in Nuvio
-        run: scripts/tv-check.sh "$(adb shell pm list packages | tr -d '\r' | grep -m1 -oE 'com\.nuvio[a-z.]*')"
+        run: |
+          mkdir -p build/tv build/web
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine -t 600 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart build/web/clip.mp4
+          python3 -u -m http.server 8000 --directory build/web >> build/tv/web.log 2>&1 &
+          scripts/tv-check.sh "$(adb shell pm list packages | tr -d '\r' | grep -m1 -oE 'com\.nuvio[a-z.]*')"
