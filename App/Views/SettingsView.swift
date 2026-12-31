@@ -28,7 +28,7 @@ struct SettingsView: View {
                     Toggle("Press Play for me", isOn: $tv.pressPlay)
                     if tv.pressPlay { Stepper("After \(tv.playDelay) seconds", value: $tv.playDelay, in: 2...20) }
                 } header: { Text("Playing over pairing") } footer: {
-                    Text("Nuvio opens the title's page, then this app presses OK on its Play button. If it presses too early on your TV, give it more seconds.")
+                    Text("Nuvio opens the title's page, then this app presses OK on its Play button. If it presses too early on your TV, give it more seconds.\n\nIf Nuvio asks who's watching, turn on its setting to remember the last profile. Otherwise OK picks the profile and nothing plays.")
                 }
                 Section {
                     switch tv.debugging {

@@ -1,0 +1,42 @@
+name: Nuvio on Android TV
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/tv.yml, scripts/tv-check.sh, Sources/CompanionKit/Nuvio.swift, Sources/CompanionKit/Adb/**, Tests/CompanionKitTests/LiveTVTests.swift]
+permissions:
+  contents: read
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tv:
+    name: Emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app's core on Linux
+        run: |
+          swift build --build-tests 2>&1 | grep -E 'error|Compiling|Build' | tail -30
+          swift test --skip-build 2>&1 | grep -E 'error|Executed|failed' | head -30
+      - name: Get Nuvio
+        run: |
+          curl -fsSL --retry 3 -o nuvio.apk https://github.com/NuvioMedia/NuvioTV/releases/latest/download/app-full-x86-release.apk
+          ls -l nuvio.apk
+      - name: Start a TV
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image='system-images;android-34;android-tv;x86'
+          yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          mkdir -p ~/.android && [ -f ~/.android/adbkey ] || adb keygen ~/.android/adbkey
+          echo no | avdmanager create avd -n tv -k "$image" -d tv_1080p
+          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell getprop ro.adb.secure
+          adb install -g nuvio.apk
+          sudo apt-get install -y -qq imagemagick > /dev/null
+      - name: Open titles in Nuvio
+        run: scripts/tv-check.sh "$(adb shell pm list packages | tr -d '\r' | grep -m1 -oE 'com\.nuvio[a-z.]*')"
