@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: [.github/workflows/tv.yml, scripts/tv-check.sh, Tests/CompanionKitTests/LiveTVTests.swift]
   pull_request:
   workflow_dispatch:
 permissions:

@@ -47,6 +47,6 @@ jobs:
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
           adb shell getprop ro.adb.secure
           adb install -g nuvio.apk
-          sudo apt-get install -y -qq imagemagick > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
       - name: Open titles in Nuvio
         run: scripts/tv-check.sh "$(adb shell pm list packages | tr -d '\r' | grep -m1 -oE 'com\.nuvio[a-z.]*')"
