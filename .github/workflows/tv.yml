@@ -10,7 +10,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tv:
-    name: Emulator
+    name: Emulator ${{ matrix.api }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 33, 34]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -24,6 +28,11 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o nuvio.apk https://github.com/NuvioMedia/NuvioTV/releases/latest/download/app-full-x86-release.apk
           ls -l nuvio.apk
+      - name: Make something to play
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null
+          mkdir -p build/web
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine -t 300 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart build/web/clip.mp4
       - name: Start a TV
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -33,11 +42,11 @@ jobs:
           # avdmanager and the emulator look for devices in different folders unless told.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          image='system-images;android-34;android-tv;x86'
+          image='system-images;android-${{ matrix.api }};android-tv;x86'
           yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
           mkdir -p ~/.android && [ -f ~/.android/adbkey ] || adb keygen ~/.android/adbkey
           echo no | avdmanager create avd -n tv -k "$image" -d tv_1080p
-          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 3 -no-metrics > emulator.log 2>&1 &
+          nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 3 -no-metrics -show-kernel > emulator.log 2>&1 &
           for i in $(seq 1 100); do
             [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
             pgrep -f 'avd tv' > /dev/null || { echo "The emulator stopped"; break; }
@@ -47,11 +56,8 @@ jobs:
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
           adb shell getprop ro.adb.secure
           adb install -g nuvio.apk
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null
       - name: Open titles in Nuvio
         run: |
-          mkdir -p build/tv build/web
-          sleep 20 # Lets the TV finish what it does after starting.
-          ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine -t 300 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart build/web/clip.mp4
+          mkdir -p build/tv
           python3 -u -m http.server 8000 --directory build/web >> build/tv/web.log 2>&1 &
           scripts/tv-check.sh "$(adb shell pm list packages | tr -d '\r' | grep -m1 -oE 'com\.nuvio[a-z.]*')"

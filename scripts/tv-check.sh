@@ -3,8 +3,9 @@
 mkdir -p build/tv
 app=$1
 look() { # name: a picture into the log, and the words on screen
+  timeout 20 adb shell true || { adb kill-server; sleep 3; timeout 60 adb wait-for-device; }
   if ! timeout 20 adb shell true; then
-    echo "The emulator is gone, before $1"; tail -20 emulator.log; free -m; df -h /; sudo dmesg | tail -5; exit 1
+    echo "The emulator is gone, before $1"; tail -60 emulator.log; free -m; df -h /; sudo dmesg | tail -5; exit 1
   fi
   adb exec-out screencap -p > "build/tv/$1.png"
   convert "build/tv/$1.png" -resize 720x -quality 45 "build/tv/$1.jpg"
