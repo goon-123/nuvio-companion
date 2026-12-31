@@ -35,7 +35,7 @@ struct LibraryView: View {
         }
     }
 
-    private var shown: [LibraryItem] {
+    private var shown: [SavedTitle] {
         switch section {
         case .watching: model.library.items(.watching)
         case .planned: model.library.items(.plantowatch)
@@ -43,7 +43,7 @@ struct LibraryView: View {
         }
     }
 
-    private func detail(_ item: LibraryItem) -> String {
+    private func detail(_ item: SavedTitle) -> String {
         var parts: [String?] = []
         switch section {
         case .watching: parts = [item.next.map { "Next: \($0.code)" }, item.totalEpisodes > 0 ? "\(item.watchedEpisodes) of \(item.totalEpisodes)" : nil]

@@ -14,7 +14,7 @@ struct DetailView: View {
 
     init(title: Title) { _title = State(initialValue: title) }
 
-    private var saved: LibraryItem? { model.library.item(for: title) }
+    private var saved: SavedTitle? { model.library.item(for: title) }
     private var seasons: [Int] { Array(Set(episodes.map(\.season))).sorted { ($0 == 0 ? .max : $0) < ($1 == 0 ? .max : $1) } }
 
     /// Where to go on: Simkl's next episode, then the last one sent from here, then the first.

@@ -69,8 +69,8 @@ final class TitleTests: XCTestCase {
 
     func testRecommendationsLeaveOutWhatWasSeen() {
         func title(_ n: Int) -> Title { Title(kind: .movie, ids: .init(imdb: "tt000000\(n)"), name: "\(n)") }
-        func item(_ n: Int, _ rating: Int? = nil, _ status: SimklStatus = .completed) -> LibraryItem {
-            LibraryItem(title: title(n), type: .movies, status: status, lastWatchedAt: Date(timeIntervalSince1970: Double(1000 - n)), userRating: rating)
+        func item(_ n: Int, _ rating: Int? = nil, _ status: SimklStatus = .completed) -> SavedTitle {
+            SavedTitle(title: title(n), type: .movies, status: status, lastWatchedAt: Date(timeIntervalSince1970: Double(1000 - n)), userRating: rating)
         }
         let library = SimklLibrary(items: [item(1), item(2, 3), item(3), item(4, nil, .dropped), item(9, 10)])
         let seeds = Recommendations.seeds(from: library, limit: 4)

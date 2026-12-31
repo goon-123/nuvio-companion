@@ -11,7 +11,7 @@ public enum SimklStatus: String, Codable, Sendable {
 }
 
 /// One title in the person's Simkl library, with only what the app shows.
-public struct LibraryItem: Codable, Hashable, Identifiable, Sendable {
+public struct SavedTitle: Codable, Hashable, Identifiable, Sendable {
     public var title: Title
     public var type: SimklType
     public var status: SimklStatus
@@ -59,28 +59,28 @@ public struct PausedItem: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct SimklLibrary: Codable, Sendable {
-    public var items: [LibraryItem] = []
+    public var items: [SavedTitle] = []
     public var paused: [PausedItem] = []
     /// Simkl's time of the last change this copy has.
     public var watermark: String?
     var removals: [String: String] = [:]
     public var checkedAt: Date?
 
-    public init(items: [LibraryItem] = [], paused: [PausedItem] = [], watermark: String? = nil) {
+    public init(items: [SavedTitle] = [], paused: [PausedItem] = [], watermark: String? = nil) {
         self.items = items
         self.paused = paused
         self.watermark = watermark
     }
 
-    public func item(for title: Title) -> LibraryItem? { items.first { $0.title.isSame(as: title) } }
+    public func item(for title: Title) -> SavedTitle? { items.first { $0.title.isSame(as: title) } }
 
-    public func items(_ status: SimklStatus, type: SimklType? = nil) -> [LibraryItem] {
+    public func items(_ status: SimklStatus, type: SimklType? = nil) -> [SavedTitle] {
         items.filter { $0.status == status && (type == nil || $0.type == type) }
             .sorted { ($0.lastWatchedAt ?? $0.addedAt ?? .distantPast) > ($1.lastWatchedAt ?? $1.addedAt ?? .distantPast) }
     }
 
     /// What was watched, the latest first.
-    public var history: [LibraryItem] {
+    public var history: [SavedTitle] {
         items.filter { $0.lastWatchedAt != nil }.sorted { $0.lastWatchedAt! > $1.lastWatchedAt! }
     }
 
@@ -164,9 +164,9 @@ struct SimklEntry: Decodable {
         struct Mapped: Decodable { let season: Int?; let episode: Int? }
     }
 
-    func item(_ type: SimklType) -> LibraryItem? {
+    func item(_ type: SimklType) -> SavedTitle? {
         guard let media = movie ?? show, let title = media.value(type, animeType: anime_type) else { return nil }
-        return LibraryItem(title: title, type: type, status: status ?? .watching, lastWatchedAt: Dates.parse(last_watched_at),
+        return SavedTitle(title: title, type: type, status: status ?? .watching, lastWatchedAt: Dates.parse(last_watched_at),
                            addedAt: Dates.parse(added_to_watchlist_at), userRating: user_rating?.int,
                            watchedEpisodes: watched_episodes_count ?? 0, totalEpisodes: total_episodes_count ?? 0,
                            lastWatched: mapped(last_watched, type), next: mapped(next_to_watch, type))
@@ -195,7 +195,7 @@ struct SimklAllItems: Decodable {
     let movies: Lossy<SimklEntry>?
     let anime: Lossy<SimklEntry>?
 
-    var items: [LibraryItem] {
+    var items: [SavedTitle] {
         (shows?.items ?? []).compactMap { $0.item(.shows) } + (movies?.items ?? []).compactMap { $0.item(.movies) }
             + (anime?.items ?? []).compactMap { $0.item(.anime) }
     }
