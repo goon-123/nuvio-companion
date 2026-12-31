@@ -10,7 +10,7 @@ final class SimklTests: XCTestCase {
             switch request.url!.path {
             case "/oauth2/device":
                 XCTAssertEqual(form(request)["scope"], "media:read media:write")
-                return json(#"{"device_code":"dev","user_code":"ABCD-EFGH","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"#)
+                return json(#"{"device_code":"dev","user_code":"ABCD-EFGH","verification_uri":"https://simkl.com/pin","verification_uri_complete":"https://simkl.com/pin/ABCD-EFGH","expires_in":900,"interval":5}"#)
             case "/oauth2/token":
                 XCTAssertEqual(form(request)["device_code"], "dev")
                 return approved ? json(#"{"access_token":"a1","refresh_token":"r1","expires_in":604800}"#) : json(#"{"error":"authorization_pending"}"#, 400)
@@ -21,6 +21,7 @@ final class SimklTests: XCTestCase {
         let simkl = Simkl(clientID: "id", http: web, store: tokens, now: { [start] in start })
         let code = try await simkl.startSignIn()
         XCTAssertEqual(code.code, "ABCD-EFGH")
+        XCTAssertEqual(code.page.absoluteString, "https://simkl.com/pin/ABCD-EFGH")
         let early = try await simkl.checkSignIn(code)
         XCTAssertFalse(early)
         approved = true

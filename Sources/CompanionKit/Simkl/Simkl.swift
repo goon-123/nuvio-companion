@@ -21,6 +21,7 @@ public struct SimklToken: Codable, Equatable, Sendable {
 /// A code to type on simkl.com, and what to ask with until it's approved.
 public struct SimklCode: Equatable, Sendable {
     public var code: String
+    /// Has the code filled in, when Simkl gives such a link.
     public var page: URL
     public var interval: Int
     public var expiresAt: Date
@@ -76,11 +77,11 @@ public actor Simkl {
     public func startSignIn() async throws -> SimklCode {
         guard !clientID.isEmpty else { throw SimklError.noClientID }
         struct Answer: Decodable {
-            let device_code: String?, user_code: String?, verification_uri: String?, verification_url: String?
+            let device_code: String?, user_code: String?, verification_uri: String?, verification_url: String?, verification_uri_complete: String?
             let expires_in: Int?, interval: Int?
         }
         func code(_ answer: Answer, device: Bool) throws -> SimklCode {
-            guard let code = answer.user_code, let page = (answer.verification_uri ?? answer.verification_url).flatMap(URL.init(string:)) else {
+            guard let code = answer.user_code, let page = (answer.verification_uri_complete ?? answer.verification_uri ?? answer.verification_url).flatMap(URL.init(string:)) else {
                 throw SimklError.unknownClientID
             }
             return SimklCode(code: code, page: page, interval: max(answer.interval ?? 5, 1),

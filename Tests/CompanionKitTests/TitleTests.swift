@@ -72,11 +72,12 @@ final class TitleTests: XCTestCase {
         func item(_ n: Int, _ rating: Int? = nil, _ status: SimklStatus = .completed) -> SavedTitle {
             SavedTitle(title: title(n), type: .movies, status: status, lastWatchedAt: Date(timeIntervalSince1970: Double(1000 - n)), userRating: rating)
         }
-        let library = SimklLibrary(items: [item(1), item(2, 3), item(3), item(4, nil, .dropped), item(9, 10)])
+        let library = SimklLibrary(items: [item(1), item(2, 3), item(3), item(4, nil, .dropped), item(9, 10)],
+                                   paused: [PausedItem(title: title(0), episode: nil, percent: 40, pausedAt: nil)])
         let seeds = Recommendations.seeds(from: library, limit: 4)
         XCTAssertEqual(seeds.map(\.name), ["1", "3", "9"])
 
-        let made = Recommendations.make(seeds: [title(1), title(3)], related: [[title(3), title(5), title(6), title(7), title(8)], [title(6), title(4)]], library: library)
+        let made = Recommendations.make(seeds: [title(1), title(3)], related: [[title(3), title(0), title(5), title(6), title(7), title(8)], [title(6), title(4)]], library: library)
         XCTAssertEqual(made.forYou.first?.name, "6", "Suggested by both")
         XCTAssertEqual(Set(made.forYou.map(\.name)), ["5", "6", "7", "8"])
         XCTAssertEqual(made.rows.map(\.because.name), ["1"])

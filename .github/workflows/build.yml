@@ -2,6 +2,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -75,3 +76,18 @@ jobs:
         run: |
           xcrun xcresulttool export attachments --path build/Screens.xcresult --output-path build/screens
           python3 scripts/print-screens.py build/screens 480
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [core, ipa, screens]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - run: gh release create "$GITHUB_REF_NAME" NuvioCompanion-unsigned.ipa --repo "$GITHUB_REPOSITORY" --prerelease --title "Companion $GITHUB_REF_NAME" --notes "Unsigned IPA for sideloading. iOS 17 or later."
+        env:
+          GH_TOKEN: ${{ github.token }}

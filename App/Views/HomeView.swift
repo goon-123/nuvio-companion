@@ -90,8 +90,9 @@ private struct UpNextCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(title.name)
             .overlay(alignment: .topTrailing) {
-                Button("Play \(title.name) on TV", systemImage: "play.circle.fill") { tv.play(title, episode: episode, recordIn: model) }
-                    .labelStyle(.iconOnly).font(.largeTitle).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.55)).padding(8)
+                Button("Play \(title.name) on TV", systemImage: "play.fill") { tv.play(title, episode: episode, recordIn: model) }
+                    .labelStyle(.iconOnly).font(.body).foregroundStyle(.white).frame(width: 40, height: 40)
+                    .background(.black.opacity(0.6), in: .circle).padding(8)
             }
             Text(title.name).font(.subheadline.weight(.medium)).lineLimit(1)
             Text([episode?.code, percent.map { "\(Int($0))% watched" }].compactMap { $0 }.joined(separator: " · "))

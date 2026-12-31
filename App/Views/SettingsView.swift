@@ -78,7 +78,7 @@ struct SimklSheet: View {
                             openURL(code.page)
                         }
                         HStack(spacing: 10) { ProgressView(); Text("Waiting for you to approve it…").foregroundStyle(.secondary) }
-                    } footer: { Text("Enter the code on Simkl, then come back here.") }
+                    } footer: { Text("Approve it on Simkl, entering the code if it asks, then come back here.") }
                 } else {
                     Section {
                         TextField("Client ID", text: $draft).font(.system(.body, design: .monospaced)).textInputAutocapitalization(.never).autocorrectionDisabled()

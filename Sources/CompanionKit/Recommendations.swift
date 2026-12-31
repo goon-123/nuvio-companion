@@ -33,7 +33,7 @@ public struct Recommendations: Codable, Sendable {
     public static func make(seeds: [Title], related: [[Title]], library: SimklLibrary, alsoPlayed: [Title] = [], now: Date = Date()) -> Recommendations {
         var scores: [(title: Title, score: Double)] = []
         func seen(_ title: Title) -> Bool {
-            library.item(for: title) != nil || seeds.contains { $0.isSame(as: title) } || alsoPlayed.contains { $0.isSame(as: title) }
+            library.item(for: title) != nil || library.paused.contains { $0.title.isSame(as: title) } || seeds.contains { $0.isSame(as: title) } || alsoPlayed.contains { $0.isSame(as: title) }
         }
         var out = Recommendations()
         for (index, seed) in seeds.enumerated() where index < related.count {
