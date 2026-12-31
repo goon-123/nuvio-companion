@@ -46,7 +46,7 @@ private final class SocketStream: AdbStream, @unchecked Sendable {
 
     func read(exactly count: Int) async throws -> Data {
         var bytes = [UInt8](repeating: 0, count: count)
-        guard recv(socket, &bytes, count, Int32(MSG_WAITALL.rawValue)) == count else { throw AdbError.closed }
+        guard recv(socket, &bytes, count, Int32(MSG_WAITALL)) == count else { throw AdbError.closed }
         return Data(bytes)
     }
 
