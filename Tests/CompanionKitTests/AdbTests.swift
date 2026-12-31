@@ -1,0 +1,109 @@
+import XCTest
+@testable import CompanionKit
+
+/// A TV's side of the conversation, as Android's adbd holds it.
+private final class FakeTV: AdbStream, @unchecked Sendable {
+    let knowsKey: Bool
+    let answers: [(String, String)]
+    private(set) var ran: [String] = []
+    private(set) var offeredKey: Data?
+    private var out = Data()
+    private let lock = NSLock()
+
+    init(knowsKey: Bool, answers: [(String, String)] = []) {
+        self.knowsKey = knowsKey
+        self.answers = answers
+    }
+
+    func write(_ data: Data) async throws {
+        func word(_ index: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(data[index * 4 + $1]) << (8 * UInt32($1)) } }
+        let payload = Data(data.dropFirst(24))
+        XCTAssertEqual(Int(word(3)), payload.count)
+        XCTAssertEqual(word(4), payload.reduce(0) { $0 + UInt32($1) }, "Older TVs check the sum")
+        switch AdbMessage.Command(rawValue: word(0)) {
+        case .connect: send(.init(command: .auth, first: 1, second: 0, payload: Data(0..<20)))
+        case .auth where word(1) == 2:
+            XCTAssertEqual(payload, Data("signed".utf8) + Data(0..<20))
+            send(knowsKey ? .init(command: .connect, first: 0x0100_0000, second: 4096, payload: Data("device::".utf8))
+                 : .init(command: .auth, first: 1, second: 0, payload: Data(0..<20)))
+        case .auth:
+            offeredKey = payload
+            send(.init(command: .connect, first: 0x0100_0000, second: 4096))
+        case .open:
+            let command = String(decoding: payload.dropLast(), as: UTF8.self).replacingOccurrences(of: "shell:", with: "")
+            ran.append(command)
+            let id = word(1)
+            send(.init(command: .okay, first: 77, second: id))
+            // Something left over from another command is not part of this one's answer.
+            send(.init(command: .write, first: 5, second: 9999, payload: Data("stray".utf8)))
+            for part in (answers.first { command.hasPrefix($0.0) }?.1 ?? "").split(separator: "|") {
+                send(.init(command: .write, first: 77, second: id, payload: Data(part.utf8)))
+            }
+            send(.init(command: .close, first: 77, second: id))
+        default: break
+        }
+    }
+
+    private func send(_ message: AdbMessage) { lock.withLock { out += message.encoded } }
+
+    func read(exactly count: Int) async throws -> Data {
+        try lock.withLock {
+            guard out.count >= count else { throw AdbError.closed }
+            defer { out = Data(out.dropFirst(count)) }
+            return Data(out.prefix(count))
+        }
+    }
+
+    func close() {}
+}
+
+private struct FakeKey: AdbKey {
+    var publicKey: Data { Data("key name\0".utf8) }
+    func sign(token: Data) throws -> Data { Data("signed".utf8) + token }
+}
+
+private final class Flag: @unchecked Sendable { var on = false }
+
+final class AdbTests: XCTestCase {
+    private let find = "cmd package query-activities"
+    private let heat = Title(kind: .movie, ids: .init(imdb: "tt0113277"), name: "Heat")
+
+    func testPlaysOnATVThatKnowsThisPhone() async throws {
+        let tv = FakeTV(knowsKey: true, answers: [(find, "com.nuvio.app/com.nuvio.|tv.MainActivity\n"), ("am start", "Starting: Intent { }\n")])
+        let asked = Flag()
+        let connection = try await AdbConnection.open(tv, key: FakeKey(), onAsk: { asked.on = true })
+        try await connection.play(heat, episode: nil)
+        XCTAssertFalse(asked.on)
+        XCTAssertEqual(tv.ran[0], "input keyevent 224")
+        XCTAssertTrue(tv.ran[2].hasPrefix("am start -n 'com.nuvio.app/com.nuvio.tv.MainActivity'"), tv.ran[2])
+    }
+
+    func testOffersItsKeyToANewTV() async throws {
+        let tv = FakeTV(knowsKey: false)
+        let asked = Flag()
+        _ = try await AdbConnection.open(tv, key: FakeKey(), onAsk: { asked.on = true })
+        XCTAssertTrue(asked.on)
+        XCTAssertEqual(tv.offeredKey, Data("key name\0".utf8))
+    }
+
+    func testSaysWhyItCouldNotPlay() async throws {
+        let without = try await AdbConnection.open(FakeTV(knowsKey: true, answers: [(find, "No activities found\n")]), key: FakeKey())
+        await assertThrows(AdbError.refused("Nuvio isn't installed on this TV.")) { try await without.play(heat, episode: nil) }
+        let broken = try await AdbConnection.open(FakeTV(knowsKey: true, answers: [(find, "a/com.nuvio.tv.MainActivity\n"), ("am start", "Error: no\n")]), key: FakeKey())
+        await assertThrows(AdbError.refused("The TV couldn't open Nuvio: Error: no")) { try await broken.play(heat, episode: nil) }
+    }
+
+    #if canImport(Security)
+    func testKeyMatchesAndroidsEncodingAndOpenSSLsSignature() throws {
+        let key = try SecurityAdbKey(stored: Data(base64Encoded: AdbVector.key)!, name: "me")
+        XCTAssertEqual(String(decoding: try key.publicKey, as: UTF8.self), AdbVector.publicKey + " me\0")
+        XCTAssertEqual(try key.sign(token: Data(0..<20)).base64EncodedString(), AdbVector.signature)
+        XCTAssertNoThrow(try SecurityAdbKey(stored: try SecurityAdbKey.generate()).publicKey)
+    }
+
+    func testTypingMatchesTheReferenceLibrary() {
+        XCTAssertEqual(RemoteSession.edit("hello", ime: 3, field: 2).map { String(format: "%02x", $0) }.joined(),
+                       "aa0115080310021a0f0801120b080510051a0568656c6c6f")
+    }
+    #endif
+}
