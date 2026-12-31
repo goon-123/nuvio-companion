@@ -19,3 +19,59 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test 2>&1 | tail -80; exit ${PIPESTATUS[0]}
+
+  ipa:
+    name: IPA
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/generate.sh
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project NuvioCompanion.xcodeproj -scheme NuvioCompanion -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+            | grep -E 'error:|warning: .*App/|BUILD' | sort -u
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/NuvioCompanion.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload NuvioCompanion-unsigned.ipa
+          unzip -tq NuvioCompanion-unsigned.ipa
+          plutil -p Payload/NuvioCompanion.app/Info.plist | grep -E 'Identifier|Version|Bonjour|LocalNetwork|_tcp'
+          ls -l NuvioCompanion-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: NuvioCompanion-unsigned.ipa
+
+  screens:
+    name: Screens
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/generate.sh
+      - name: Test
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          found=[(r,d['name'],d['udid']) for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('iPhone 1') and 'Max' not in d['name']]
+          print(sorted(found)[-1][2]); print(sorted(found)[-1], file=sys.stderr)")
+          xcrun simctl boot "$phone" || true
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcodebuild -project NuvioCompanion.xcodeproj -scheme NuvioCompanion -destination "id=$phone" -derivedDataPath build \
+            -resultBundlePath build/Screens.xcresult -retry-tests-on-failure -test-iterations 2 test \
+            | grep -E "error:|Test Case|TEST|Failing|Executed" | cut -c1-400
+      - name: Print the screens
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/Screens.xcresult --output-path build/screens
+          python3 scripts/print-screens.py build/screens 480
