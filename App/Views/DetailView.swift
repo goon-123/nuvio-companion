@@ -272,7 +272,8 @@ struct DetailView: View {
         // The catalog's own lists don't have the IMDb id, which the details and the episodes are found by.
         if title.ids.imdb == nil, let id = title.ids.simkl, let full = try? await model.simkl.resolve(simkl: id, title.isAnime ? .anime : title.kind == .movie ? .movies : .shows) { title = full }
         async let companies = try? model.simkl.companies(of: title)
-        async let more = try? model.simkl.related(to: title)
+        async let people = model.makers(of: title)
+        async let similar = try? model.simkl.related(to: title)
         async let found = title.kind == .movie ? model.facts(of: title) : nil
         if let imdb = title.ids.imdb, let details = try? await model.catalog.details(title.kind, imdb: imdb) {
             var full = details.title
@@ -288,9 +289,11 @@ struct DetailView: View {
             makers = details.makers
             season = next?.season ?? seasons.first ?? 1
         }
+        let more = await people
+        makers = Maker.merge(makers, more)
         movie = await found
         if let better = movie?.trailers, !better.isEmpty { trailers = better }
-        related = await more ?? []
+        related = await similar ?? []
         let made = await companies
         network = made?.network
         await model.loadGenres(title.isAnime ? .anime : title.kind == .movie ? .movies : .shows)

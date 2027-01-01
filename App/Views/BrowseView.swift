@@ -313,7 +313,7 @@ struct MakerPhoto: View {
     var body: some View {
         Group {
             if let photo = maker.photo {
-                WebImage(url: photo)
+                WebImage(url: photo, isLogo: maker.kind == .studio)
             } else {
                 Color.control.overlay { Text(initials).font(.system(size: size * 0.3, weight: .bold).width(.expanded)).foregroundStyle(Color.amber) }
             }

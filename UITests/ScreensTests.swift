@@ -49,6 +49,10 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.buttons["Earlier"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["10"].waitForExistence(timeout: 60), "Last month has ten known movies")
         shot("10b-TopTen-past")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '202'")).firstMatch.tap()
+        app.buttons["2014"].tap()
+        XCTAssertTrue(app.staticTexts["10"].waitForExistence(timeout: 60), "So does a month long ago")
+        shot("10c-TopTen-2014")
         app.navigationBars.buttons.firstMatch.tap()
         scroll(to: app.staticTexts["In theaters now"])
         let all = app.buttons.matching(identifier: "See all").allElementsBoundByIndex.min { abs($0.frame.midY - app.staticTexts["In theaters now"].frame.midY) < abs($1.frame.midY - app.staticTexts["In theaters now"].frame.midY) }

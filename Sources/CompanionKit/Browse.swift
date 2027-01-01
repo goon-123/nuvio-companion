@@ -148,24 +148,14 @@ extension Simkl {
         Self.read(try await personal(what.path, ["page": "\(page)", "limit": "60"]), what.type)
     }
 
-    /// The best known movies that came out in a month, or series that began in it.
-    public func biggest(_ type: SimklType, in month: Month) async throws -> [Found] {
-        // Simkl's calendar starts here. Many of its older months miss nearly everything known, so those don't count.
-        if month >= Month(2024, 7), let body = try? await calendar(type, month), let all = try? JSONDecoder().decode(SimklCalendar.self, from: body) {
-            let known = all.metadata.values.compactMap { $0.value?.found(type) }.filter { $0.watched >= 200 && $0.released?.monthOfYear == month }
-            if known.count >= 10 { return known.sorted { $0.votes > $1.votes } }
-        }
-        var out: [Found] = []
-        for page in 1...5 {
-            let some = try await browse(Browse(type: type, sort: .known, years: .year(month.year)), page: page)
-            out += some.filter { $0.released?.monthOfYear == month }
-            if out.count >= 10 || some.count < 60 { break }
-        }
-        return out.sorted { $0.votes > $1.votes }
+    /// The best known movies that came out in a month, or series that began in it, when Simkl's calendar has them.
+    /// It starts in July 2024, and many of its older months miss nearly everything known, so those give nothing.
+    public func biggest(_ type: SimklType, in month: Month) async throws -> [Found]? {
+        guard month >= Month(2024, 7) else { return nil }
+        let all = try JSONDecoder().decode(SimklCalendar.self, from: try await calendar(type, month)).metadata.values
+        let known = all.compactMap { $0.value?.found(type) }.filter { $0.watched >= 200 && $0.released?.monthOfYear == month }
+        return known.count < 10 ? nil : known.sorted { $0.votes > $1.votes }
     }
-
-    /// The best known of a whole year.
-    public func biggest(_ type: SimklType, year: Int) async throws -> [Found] { try await browse(Browse(type: type, sort: .known, years: .year(year))) }
 
     /// The network of a series, and who made an anime.
     public func companies(of title: Title) async throws -> (network: String?, studios: [String]) {

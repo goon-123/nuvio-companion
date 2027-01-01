@@ -17,6 +17,7 @@ final class ImageStore: @unchecked Sendable {
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = nil
+        configuration.httpAdditionalHeaders = ["User-Agent": WebLoader.userAgent]
         configuration.httpMaximumConnectionsPerHost = 10
         return URLSession(configuration: configuration)
     }()
@@ -119,13 +120,19 @@ final class ImageStore: @unchecked Sendable {
 /// A picture from the web. One that's been seen shows at once; a new one fades in.
 struct WebImage: View {
     let url: URL?
+    /// A logo is shown whole, on white.
+    var isLogo = false
     @State private var loaded: (url: URL, image: UIImage)?
 
     var body: some View {
         let image = loaded.flatMap { $0.url == url ? $0.image : nil } ?? ImageStore.shared.now(url)
         // The picture fills whatever space it's given without changing its size.
-        Rectangle().fill(Color.card)
-            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } }
+        Rectangle().fill(isLogo ? Color.white : Color.card)
+            .overlay {
+                if let image {
+                    if isLogo { Image(uiImage: image).resizable().scaledToFit().padding(10) } else { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) }
+                }
+            }
             .clipped()
             .task(id: url) {
                 guard let url else { return }

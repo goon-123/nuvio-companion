@@ -40,6 +40,7 @@ final class AppModel {
     }
 
     let catalog: Cinemeta
+    let wikidata: Wikidata
     let simkl: Simkl
     let isDemo: Bool
     private let disk: DiskStore
@@ -78,6 +79,7 @@ final class AppModel {
         let id = demo ? "demo" : UserDefaults.standard.string(forKey: "simklClientID") ?? ""
         disk = DiskStore(name: demo ? "Demo" : "Companion")
         catalog = Cinemeta(http: http)
+        wikidata = Wikidata(http: http)
         simkl = Simkl(clientID: id, http: http, store: demo ? DemoTokens() : KeychainTokens())
         clientID = id
         isConnected = simkl.isConnected
@@ -149,12 +151,20 @@ final class AppModel {
 
     /// The best known titles that came out in a month or a year.
     func biggest(_ kind: Title.Kind, year: Int, month: Int?) async throws -> [Title] {
-        let type: SimklType = kind == .movie ? .movies : .shows
-        let found = if let month { try await simkl.biggest(type, in: Month(year, month)) } else { try await simkl.biggest(type, year: year) }
-        return found.map(\.title)
+        guard let month = month.map({ Month(year, $0) }) else { return try await wikidata.biggest(kind, year: year) }
+        if let found = (try? await simkl.biggest(kind == .movie ? .movies : .shows, in: month)) ?? nil { return found.map(\.title) }
+        return try await wikidata.biggest(kind, in: month)
     }
 
-    func work(of maker: Maker) async throws -> [Title] { try await catalog.search(maker.name) }
+    func makers(of title: Title) async -> [Maker] {
+        guard let imdb = title.ids.imdb else { return [] }
+        return (try? await wikidata.makers(imdb: imdb, kind: title.kind)) ?? []
+    }
+
+    func work(of maker: Maker) async throws -> [Title] {
+        if let found = try? await wikidata.titles(by: maker), !found.isEmpty { return found }
+        return maker.kind == .person ? try await catalog.search(maker.name) : []
+    }
 
     private func loadTrending(force: Bool) async {
         if !force, !trending.isEmpty, let at = trending.loadedAt, Date().timeIntervalSince(at) < 6 * 3600 { return }

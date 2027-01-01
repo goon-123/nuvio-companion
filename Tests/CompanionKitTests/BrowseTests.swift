@@ -57,19 +57,45 @@ final class BrowseTests: XCTestCase {
             switch request.url!.path {
             case "/calendar/v2/2026/5/movie_release.json": json(month(500))
             case "/calendar/v2/2025/3/movie_release.json": json(month(3))
-            case "/movies/genres/all/movies/all/2025/voted", "/movies/genres/all/movies/all/2014/voted":
-                json(#"[{"title":"Interstellar","date":"2014-11-05T00:00:00-05:00","ids":{"simkl_id":4,"tmdb":"4"},"ratings":{}},{"title":"Mickey 17","date":"2025-03-07T00:00:00-05:00","ids":{"simkl_id":5,"tmdb":"5"},"ratings":{}}]"#)
             default: nil
             }
         }
         let simkl = Simkl(clientID: "id", http: web, store: MemoryTokens(.init(access: "t")))
         let new = try await simkl.biggest(.movies, in: Month(2026, 5))
-        XCTAssertEqual(new.count, 12)
-        XCTAssertEqual(new.first?.title.name, "M12")
+        XCTAssertEqual(new?.count, 12)
+        XCTAssertEqual(new?.first?.title.name, "M12")
         let sparse = try await simkl.biggest(.movies, in: Month(2025, 3))
-        XCTAssertEqual(sparse.map(\.title.name), ["Mickey 17"], "A calendar month without the known movies isn't used")
+        XCTAssertNil(sparse, "A calendar month without the known movies isn't used")
         let old = try await simkl.biggest(.movies, in: Month(2014, 11))
-        XCTAssertEqual(old.map(\.title.name), ["Interstellar"])
+        XCTAssertNil(old)
+    }
+
+    func testWikidata() async throws {
+        let web = FakeWeb { request in
+            let text = query(request, "query") ?? ""
+            if text.contains("?role") {
+                return json(##"{"results":{"bindings":[{"role":{"value":"cast"},"who":{"value":"http://www.wikidata.org/entity/Q1"},"whoLabel":{"value":"Ann Lee"},"n":{"value":"9"},"photo":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/Ann%20Lee.jpg"}},{"role":{"value":"cast"},"who":{"value":"http://www.wikidata.org/entity/Q5"},"whoLabel":{"value":"Star"},"n":{"value":"90"}},{"role":{"value":"cast"},"who":{"value":"http://www.wikidata.org/entity/Q6"},"whoLabel":{"value":"Q6"}},{"role":{"value":"lead"},"who":{"value":"http://www.wikidata.org/entity/Q2"},"whoLabel":{"value":"Cy Dao"}},{"role":{"value":"studio"},"who":{"value":"http://www.wikidata.org/entity/Q3"},"whoLabel":{"value":"Legendary"}}]}}"##)
+            }
+            return json(#"{"results":{"bindings":[{"f":{"value":"http://www.wikidata.org/entity/Q7"},"fLabel":{"value":"Breaking Bad"},"imdb":{"value":"tt0903747"},"series":{"value":"2"},"day":{"value":"2008-01-20T00:00:00Z"}},{"f":{"value":"http://www.wikidata.org/entity/Q8"},"fLabel":{"value":"Argo"},"imdb":{"value":"tt1024648"},"series":{"value":"0"},"day":{"value":"2012-08-31T00:00:00Z"}}]}}"#)
+        }
+        let wikidata = Wikidata(http: web)
+        let more = try await wikidata.makers(imdb: "tt1160419", kind: .movie)
+        XCTAssertEqual(more.map(\.name), ["Cy Dao", "Star", "Ann Lee", "Legendary"])
+        XCTAssertEqual(more[2].photo?.absoluteString, "https://commons.wikimedia.org/wiki/Special:FilePath/Ann%20Lee.jpg?width=330")
+        let all = Maker.merge([Maker(.person, name: "Cy Dao", role: "Director"), Maker(.person, name: "Ann Lee", role: "Cast"), Maker(.person, name: "Di Fu", role: "Writer")], more)
+        XCTAssertEqual(all.map(\.name), ["Cy Dao", "Ann Lee", "Star", "Di Fu", "Legendary"], "The leading role stays first")
+        XCTAssertEqual(all[1].wikidata, "Q1")
+        let work = try await wikidata.titles(by: all[0])
+        XCTAssertEqual(work.map(\.kind), [.series, .movie])
+        XCTAssertEqual(work.first?.year, "2008")
+        _ = try await wikidata.biggest(.movie, in: Month(1994, 6))
+        let asked = query(web.asked().last!, "query") ?? ""
+        XCTAssertTrue(asked.contains(#"?d >= "1994-06-01T00:00:00Z"^^xsd:dateTime && ?d < "1994-07-01T00:00:00Z"^^xsd:dateTime"#), asked)
+        XCTAssertTrue(asked.contains(#"?e < "1994-03-01T"#))
+        let before = web.asked().count
+        let year = try await wikidata.biggest(.movie, year: 2014)
+        XCTAssertEqual(web.asked().count - before, 12)
+        XCTAssertEqual(year.count, 2, "Each title once")
     }
 
     func testNetworks() {

@@ -103,7 +103,7 @@ struct TopTenView: View {
             if past.isEmpty { problem = "Nothing known came out then." }
         } catch {
             guard !Task.isCancelled else { return }
-            problem = model.isConnected ? error.localizedDescription : "Connect Simkl to look this far back."
+            problem = error.localizedDescription
         }
         isLoading = false
     }

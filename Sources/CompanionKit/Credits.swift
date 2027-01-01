@@ -8,15 +8,34 @@ public struct Maker: Codable, Hashable, Identifiable, Sendable {
     /// "Director", "Writer" or the part played.
     public var role: String?
     public var photo: URL?
+    /// Wikidata's number for them, like "Q25191".
+    public var wikidata: String?
 
-    public init(_ kind: Kind, name: String, role: String? = nil, photo: URL? = nil) {
+    public init(_ kind: Kind, name: String, role: String? = nil, photo: URL? = nil, wikidata: String? = nil) {
         self.kind = kind
         self.name = name
         self.role = role
         self.photo = photo
+        self.wikidata = wikidata
     }
 
     public var id: String { "\(kind.rawValue):\(name)" }
+
+    /// The catalog has the leading roles in order but few of them; the other list has more, with photos.
+    public static func merge(_ catalog: [Maker], _ more: [Maker]) -> [Maker] {
+        let known = Dictionary(more.map { ($0.id, $0) }) { a, _ in a }
+        let full = catalog.map { maker -> Maker in
+            guard let found = known[maker.id] else { return maker }
+            var maker = maker
+            maker.photo = found.photo
+            maker.wikidata = found.wikidata
+            return maker
+        }
+        var seen = Set<String>()
+        func named(_ role: String, _ list: [Maker]) -> [Maker] { list.filter { $0.role == role } }
+        return (named("Director", full) + named("Director", more) + named("Creator", more) + named("Cast", full) + named("Cast", more)
+            + named("Writer", full) + more.filter { $0.kind == .studio }).filter { seen.insert($0.id).inserted }
+    }
 }
 
 /// Names, whether they come as a list, as one text or not at all.

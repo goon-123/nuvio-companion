@@ -40,7 +40,8 @@ public final class CachingLoader: HTTPLoading, @unchecked Sendable {
     /// The address without who's asking. The same everywhere, unlike Swift's own hashes.
     public static func key(_ url: URL) -> String {
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        parts?.queryItems = parts?.queryItems?.filter { !["client_id", "app-name", "app-version"].contains($0.name) }
+        let asked = parts?.queryItems?.filter { !["client_id", "app-name", "app-version"].contains($0.name) }
+        parts?.queryItems = asked
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in (parts?.string ?? url.absoluteString).utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
         return String(hash, radix: 16)
