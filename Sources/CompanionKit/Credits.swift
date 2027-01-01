@@ -48,6 +48,6 @@ struct Names: Decodable {
         } else if let text = try? value.decode(String.self) {
             all = text.split(separator: ",").map(String.init)
         }
-        all = all.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        all = all.map { $0.replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }

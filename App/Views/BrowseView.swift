@@ -198,6 +198,8 @@ struct BrowseView: View {
         note = nil
         problem = nil
         await model.loadGenres(browse.type)
+        // The others say which of them have this category too.
+        Task { for type in SimklType.shown { await model.loadGenres(type) } }
         guard !Task.isCancelled else { return }
         await more()
         if !Task.isCancelled { loaded = browse }

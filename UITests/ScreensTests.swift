@@ -124,6 +124,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["Horror"].tap()
         XCTAssertTrue(app.buttons["Most watched"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["Shows"].waitForExistence(timeout: 20), "Horror has shows too")
         shot("52-Horror")
         app.buttons["Most watched"].tap()
         app.buttons["Best rated"].tap()

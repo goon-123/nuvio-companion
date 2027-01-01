@@ -412,7 +412,7 @@ final class AppModel {
             if let days = isNew(title) {
                 movies.append(Featured(title: title, label: days <= 7 ? "New this week" : "New to watch at home"))
             } else if release(of: title)?.dates.isInTheaters(on: today) ?? false {
-                movies.append(Featured(title: title, label: "In theaters now"))
+                movies.append(Featured(title: title, label: "In theaters"))
             } else {
                 movies.append(Featured(title: title, label: "Popular today"))
             }

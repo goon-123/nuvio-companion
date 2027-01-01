@@ -109,9 +109,9 @@ final class BrowseTests: XCTestCase {
     }
 
     func testMakers() async throws {
-        let web = FakeWeb { _ in json(#"{"meta":{"id":"tt1","name":"X","cast":["Ann Lee","Bo Yi"],"director":["Cy Dao"],"writer":"Cy Dao, Di Fu"}}"#) }
+        let web = FakeWeb { _ in json(#"{"meta":{"id":"tt1","name":"X","cast":["Ann Lee","Bo O&apos;Yi"],"director":["Cy Dao"],"writer":"Cy Dao, Di Fu"}}"#) }
         let details = try await Cinemeta(http: web).details(.movie, imdb: "tt1")
-        XCTAssertEqual(details?.makers.map(\.name), ["Cy Dao", "Ann Lee", "Bo Yi", "Di Fu"])
+        XCTAssertEqual(details?.makers.map(\.name), ["Cy Dao", "Ann Lee", "Bo O'Yi", "Di Fu"])
         XCTAssertEqual(details?.makers.map(\.role), ["Director", "Cast", "Cast", "Writer"])
     }
 
