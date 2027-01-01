@@ -309,7 +309,7 @@ private struct TopTenRow: View {
                         NavigationLink(value: title) {
                             HStack(alignment: .bottom, spacing: -16) {
                                 Numeral(text: "\(index + 1)").stroke(Color.amber, lineWidth: 2.5).frame(width: index == 0 ? 52 : index == 9 ? 128 : 84, height: 84).padding(.bottom, 4)
-                                WebImage(url: title.anyPoster).frame(width: 112, height: 168).clipShape(.rect(cornerRadius: 11))
+                                WebImage(url: title.anyPoster, name: title.name).frame(width: 112, height: 168).clipShape(.rect(cornerRadius: 11))
                             }
                         }
                         .buttonStyle(.plain)

@@ -122,6 +122,9 @@ struct WebImage: View {
     let url: URL?
     /// A logo is shown whole, on white.
     var isLogo = false
+    /// Shown when there is no picture.
+    var name: String?
+    @State private var isMissing = false
     @State private var loaded: (url: URL, image: UIImage)?
 
     var body: some View {
@@ -133,11 +136,19 @@ struct WebImage: View {
                     if isLogo { Image(uiImage: image).resizable().scaledToFit().padding(10) } else { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) }
                 }
             }
+            .overlay {
+                if image == nil, url == nil || isMissing, let name {
+                    Text(name).font(.footnote.weight(.bold)).foregroundStyle(Color.quiet).multilineTextAlignment(.center).lineLimit(5).minimumScaleFactor(0.7).padding(8)
+                }
+            }
             .clipped()
             .task(id: url) {
+                isMissing = false
                 guard let url else { return }
                 if let image = ImageStore.shared.now(url) { return loaded = (url, image) }
-                guard let image = await ImageStore.shared.load(url), !Task.isCancelled else { return }
+                let image = await ImageStore.shared.load(url)
+                guard !Task.isCancelled else { return }
+                guard let image else { return isMissing = true }
                 withAnimation(.easeOut(duration: 0.18)) { loaded = (url, image) }
             }
             .accessibilityHidden(true)

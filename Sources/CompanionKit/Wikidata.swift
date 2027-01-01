@@ -34,13 +34,14 @@ public struct Wikidata: Sendable {
         return ["lead", "cast", "studio"].flatMap { role in all.filter { $0.0 == role }.prefix(role == "cast" ? 24 : 8).map(\.1) }
     }
 
-    /// Everything someone made, the best known first.
+    /// Everything someone made, the best known first. Single episodes have entries of their own there and are left out.
     public func titles(by maker: Maker) async throws -> [Title] {
         guard let id = maker.wikidata, id.wholeMatch(of: /Q\d+/) != nil else { return [] }
         let link = maker.kind == .studio ? "wdt:P272" : "wdt:P57|wdt:P58|wdt:P161|wdt:P170|wdt:P1431"
         let rows = try await ask("""
         SELECT ?f ?fLabel ?imdb ?n ?day ?series WHERE { { SELECT ?f ?imdb ?n (MIN(?d) AS ?day) (COUNT(?s) AS ?series) WHERE {
         ?f \(link) wd:\(id). ?f wdt:P345 ?imdb; wikibase:sitelinks ?n.
+        FILTER NOT EXISTS { ?f wdt:P31 wd:Q21191270 }
         OPTIONAL { ?f wdt:P577|wdt:P580 ?d } OPTIONAL { ?f wdt:P31 ?s. VALUES ?s { \(Self.series) } } }
         GROUP BY ?f ?imdb ?n ORDER BY DESC(?n) LIMIT 150 } \(Self.names) } ORDER BY DESC(?n)
         """)

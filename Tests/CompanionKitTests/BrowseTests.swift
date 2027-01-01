@@ -88,6 +88,7 @@ final class BrowseTests: XCTestCase {
         let work = try await wikidata.titles(by: all[0])
         XCTAssertEqual(work.map(\.kind), [.series, .movie])
         XCTAssertEqual(work.first?.year, "2008")
+        XCTAssertTrue(query(web.asked().last!, "query")!.contains("NOT EXISTS { ?f wdt:P31 wd:Q21191270 }"), "No single episodes")
         _ = try await wikidata.biggest(.movie, in: Month(1994, 6))
         let asked = query(web.asked().last!, "query") ?? ""
         XCTAssertTrue(asked.contains(#"?d >= "1994-06-01T00:00:00Z"^^xsd:dateTime && ?d < "1994-07-01T00:00:00Z"^^xsd:dateTime"#), asked)

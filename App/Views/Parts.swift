@@ -50,7 +50,7 @@ struct PosterCard: View {
     var body: some View {
         NavigationLink(value: title) {
             VStack(alignment: .leading, spacing: 5) {
-                WebImage(url: title.anyPoster).aspectRatio(2 / 3, contentMode: .fit)
+                WebImage(url: title.anyPoster, name: title.name).aspectRatio(2 / 3, contentMode: .fit)
                     .overlay(alignment: .bottom) { if let progress { ProgressLine(value: progress) } }
                     .clipShape(.rect(cornerRadius: 11))
                     .padding(.bottom, 3)
