@@ -147,6 +147,9 @@ struct SimklMedia: Decodable {
     let en_title: String?
     let year: Loose?
     let release_date: String?
+    let date: Loose?
+    let network: Loose?
+    let country: Loose?
     let poster: String?
     let fanart: String?
     let type: String?
@@ -157,7 +160,7 @@ struct SimklMedia: Decodable {
     let ids: [String: Loose]?
     let ratings: [String: Rating]?
 
-    struct Rating: Decodable { let rating: Loose? }
+    struct Rating: Decodable { let rating: Loose?, votes: Loose? }
 
     func value(_ type: SimklType, animeType: String? = nil) -> Title? {
         guard let name = [en_title, title].compactMap({ $0 }).first(where: { !$0.isEmpty }), let ids else { return nil }

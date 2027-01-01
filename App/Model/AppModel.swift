@@ -8,6 +8,7 @@ final class AppModel {
     struct Trending: Codable {
         var movies: [Title] = [], shows: [Title] = [], anime: [Title] = []
         var moviesToday: [Title] = [], showsToday: [Title] = []
+        var moviesMonth: [Title] = [], showsMonth: [Title] = []
         var loadedAt: Date?
         var isEmpty: Bool { movies.isEmpty && shows.isEmpty && anime.isEmpty }
     }
@@ -51,6 +52,10 @@ final class AppModel {
     private(set) var ticks: [String: [String: Bool]] = [:]
     @ObservationIgnored private var facts: [String: KeptFacts]
     @ObservationIgnored private var laterSync: Task<Void, Never>?
+    /// The categories there are, and this month's 500 most watched of each that was opened.
+    private(set) var genres: [SimklType: [Genre]] = [:]
+    private(set) var popular: [SimklType: [Found]] = [:]
+    @ObservationIgnored private var byGenre: [String: [Found]] = [:]
     var library: SimklLibrary
     var suggestions: Recommendations
     var played: [Played]
@@ -67,7 +72,9 @@ final class AppModel {
 
     init(demo: Bool = false) {
         isDemo = demo
-        let http: HTTPLoading = demo ? DemoWeb() : WebLoader()
+        let cache = CachingLoader(demo ? DemoWeb() : WebLoader(), folder: URL.cachesDirectory.appending(path: "Catalog"))
+        let http: HTTPLoading = cache
+        Task.detached(priority: .background) { cache.tidy() }
         let id = demo ? "demo" : UserDefaults.standard.string(forKey: "simklClientID") ?? ""
         disk = DiskStore(name: demo ? "Demo" : "Companion")
         catalog = Cinemeta(http: http)
@@ -96,7 +103,58 @@ final class AppModel {
         await movies
         await catalogs
         await makeSuggestions(force: force)
+        await loadPopular(.movies)
+        prepareImages()
     }
+
+    /// Has the pictures of the first screens ready, so switching tabs doesn't wait for them.
+    private func prepareImages() {
+        var urls: [URL?] = featured(nil).map(\.title.anyBackground)
+        urls += library.upNext.prefix(8).map(\.title.smallBackground)
+        for list in [trending.moviesToday, trending.showsToday, trending.movies, trending.shows, trending.anime] { urls += list.prefix(10).map(\.anyPoster) }
+        urls += inTheaters.prefix(10).map(\.title.anyPoster) + releases.atHome.prefix(8).map(\.title.anyPoster)
+        urls += library.items(.watching).prefix(12).map(\.title.anyPoster)
+        ImageStore.shared.prepare(urls)
+    }
+
+    // MARK: Browsing
+
+    func loadGenres(_ type: SimklType) async {
+        guard genres[type] == nil, let found = try? await simkl.genres(type) else { return }
+        genres[type] = found
+    }
+
+    func loadPopular(_ type: SimklType) async { _ = try? await popular(type, genre: nil) }
+
+    func popular(_ type: SimklType, genre: Genre?) async throws -> [Found] {
+        if genre == nil, let kept = popular[type] { return kept }
+        let key = "\(type.rawValue)/\(genre?.slug ?? "")"
+        if let kept = byGenre[key] { return kept }
+        let found = try await simkl.popular(type, genre: genre)
+        guard !found.isEmpty else { throw ServiceError("Simkl has nothing to show right now.") }
+        if genre == nil { popular[type] = found } else { byGenre[key] = found }
+        return found
+    }
+
+    /// The networks with the most series among this month's most watched.
+    var networks: [String] {
+        let all = Dictionary(grouping: (popular[.shows] ?? []).compactMap(\.network), by: { $0 }).mapValues(\.count)
+        return all.filter { $0.value >= 5 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { $0.key }
+    }
+
+    /// Well liked and not in the library yet.
+    func surprise(_ type: SimklType) -> Title? {
+        (popular[type] ?? []).filter { $0.score >= 7 && $0.votes >= 2000 && library.item(for: $0.title) == nil }.randomElement()?.title
+    }
+
+    /// The best known titles that came out in a month or a year.
+    func biggest(_ kind: Title.Kind, year: Int, month: Int?) async throws -> [Title] {
+        let type: SimklType = kind == .movie ? .movies : .shows
+        let found = if let month { try await simkl.biggest(type, in: Month(year, month)) } else { try await simkl.biggest(type, year: year) }
+        return found.map(\.title)
+    }
+
+    func work(of maker: Maker) async throws -> [Title] { try await catalog.search(maker.name) }
 
     private func loadTrending(force: Bool) async {
         if !force, !trending.isEmpty, let at = trending.loadedAt, Date().timeIntervalSince(at) < 6 * 3600 { return }
@@ -105,14 +163,21 @@ final class AppModel {
         async let anime = try? simkl.trending(.anime)
         async let moviesToday = try? simkl.trending(.movies, .today)
         async let showsToday = try? simkl.trending(.shows, .today)
+        async let moviesMonth = try? simkl.trending(.movies, .month)
+        async let showsMonth = try? simkl.trending(.shows, .month)
         var new = await Trending(movies: movies ?? [], shows: shows ?? [], anime: Self.unique(anime ?? []),
-                                 moviesToday: moviesToday ?? [], showsToday: showsToday ?? [], loadedAt: Date())
+                                 moviesToday: moviesToday ?? [], showsToday: showsToday ?? [],
+                                 moviesMonth: moviesMonth ?? [], showsMonth: showsMonth ?? [], loadedAt: Date())
         // The other catalog stands in when Simkl can't be reached.
         if new.movies.isEmpty { new.movies = (try? await catalog.popular(.movie)) ?? trending.movies }
         if new.shows.isEmpty { new.shows = (try? await catalog.popular(.series)) ?? trending.shows }
         if new.anime.isEmpty { new.anime = trending.anime }
         if new.moviesToday.isEmpty { new.moviesToday = new.movies }
         if new.showsToday.isEmpty { new.showsToday = new.shows }
+        if new.moviesMonth.isEmpty { new.moviesMonth = new.movies }
+        if new.showsMonth.isEmpty { new.showsMonth = new.shows }
+        popular = [:]
+        byGenre = [:]
         catalogProblem = new.isEmpty ? "Couldn't load what's trending. Check the internet connection and pull down to try again." : nil
         guard !new.isEmpty else { return }
         trending = new
@@ -296,8 +361,12 @@ final class AppModel {
         return (try? await catalog.details(title.kind, imdb: imdb))??.trailers ?? []
     }
 
-    func topTen(_ kind: Title.Kind, today: Bool) -> [Title] {
-        let titles = kind == .movie ? (today ? trending.moviesToday : trending.movies) : (today ? trending.showsToday : trending.shows)
+    func topTen(_ kind: Title.Kind, _ span: Simkl.Span) -> [Title] {
+        let titles = switch span {
+        case .today: kind == .movie ? trending.moviesToday : trending.showsToday
+        case .week: kind == .movie ? trending.movies : trending.shows
+        case .month: kind == .movie ? trending.moviesMonth : trending.showsMonth
+        }
         return Array(titles.prefix(10))
     }
 
@@ -315,18 +384,39 @@ final class AppModel {
         releases.movies.filter { !$0.dates.skipsTheaters && $0.dates.theaters?.monthOfYear == month }.prefix(24).sorted { $0.dates.theaters! < $1.dates.theaters! }
     }
 
-    /// What to put at the top of Home, and why.
-    func featured(_ kind: Title.Kind?) -> (title: Title, label: String)? {
+    struct Featured: Identifiable, Hashable {
+        var title: Title
+        var label: String
+        var id: String { title.id }
+    }
+
+    /// What to put at the top of Home, and why: something new at home first, then a mix.
+    func featured(_ kind: Title.Kind?) -> [Featured] {
         let today = Day.today
-        if kind != .series {
-            for title in trending.moviesToday.prefix(40) where title.background != nil {
-                if let home = releases.atHome.first(where: { $0.title.isSame(as: title) })?.dates.home, home <= today, home.days(until: today) <= 14 {
-                    return (title, home.days(until: today) <= 7 ? "New this week" : "New to watch at home")
-                }
-            }
-            if let title = trending.moviesToday.first(where: { !(release(of: $0)?.dates.isInTheaters(on: today) ?? false) && $0.background != nil }) { return (title, "Popular today") }
+        var movies: [Featured] = []
+        let isNew = { (title: Title) -> Int? in
+            guard let home = self.releases.atHome.first(where: { $0.title.isSame(as: title) })?.dates.home, home <= today, home.days(until: today) <= 14 else { return nil }
+            return home.days(until: today)
         }
-        return trending.showsToday.first { $0.background != nil }.map { ($0, "Popular today") }
+        for title in trending.moviesToday.prefix(40) where title.background != nil {
+            if let days = isNew(title) {
+                movies.append(Featured(title: title, label: days <= 7 ? "New this week" : "New to watch at home"))
+            } else if release(of: title)?.dates.isInTheaters(on: today) ?? false {
+                movies.append(Featured(title: title, label: "In theaters now"))
+            } else {
+                movies.append(Featured(title: title, label: "Popular today"))
+            }
+        }
+        // New at home goes first; sorting keeps the rest in order.
+        movies = movies.filter { $0.label.hasPrefix("New") }.prefix(2) + movies.filter { !$0.label.hasPrefix("New") }
+        let shows = trending.showsToday.filter { $0.background != nil }.map { Featured(title: $0, label: "Popular show today") }
+        switch kind {
+        case .movie: return Array(movies.prefix(7))
+        case .series: return Array(shows.prefix(7))
+        case nil:
+            let pairs = (0..<4).flatMap { index in [movies, shows].compactMap { index < $0.count ? $0[index] : nil } }
+            return Array(pairs.prefix(8))
+        }
     }
 
     // MARK: Episodes on the calendar

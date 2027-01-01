@@ -31,6 +31,8 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Top 10 movies"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.staticTexts["43% watched"].exists)
         shot("01-Home", after: 5)
+        app.swipeLeft()
+        shot("01b-Home-next")
         for (index, name) in ["Top 10 shows", "In theaters now", "This week", "Opening soon", "Your library"].enumerated() {
             scroll(to: app.staticTexts[name])
             shot("0\(index + 2)-Home-\(name)")
@@ -43,6 +45,10 @@ final class ScreensTests: XCTestCase {
         app.staticTexts["Top 10 movies"].tap()
         XCTAssertTrue(app.staticTexts["10"].waitForExistence(timeout: 10))
         shot("10-TopTen")
+        app.buttons["Past"].tap()
+        XCTAssertTrue(app.buttons["Earlier"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["10"].waitForExistence(timeout: 60), "Last month has ten known movies")
+        shot("10b-TopTen-past")
         app.navigationBars.buttons.firstMatch.tap()
         scroll(to: app.staticTexts["In theaters now"])
         let all = app.buttons.matching(identifier: "See all").allElementsBoundByIndex.min { abs($0.frame.midY - app.staticTexts["In theaters now"].frame.midY) < abs($1.frame.midY - app.staticTexts["In theaters now"].frame.midY) }
@@ -89,7 +95,7 @@ final class ScreensTests: XCTestCase {
 
     func testExplore() {
         app.tabBars.buttons["Explore"].tap()
-        XCTAssertTrue(app.staticTexts["Coming soon"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.buttons["Horror"].waitForExistence(timeout: 90))
         shot("30-Explore")
         let field = app.textFields.firstMatch
         field.tap()
@@ -101,6 +107,36 @@ final class ScreensTests: XCTestCase {
         field.typeText("https://www.imdb.com/title/tt0133093/")
         XCTAssertTrue(app.staticTexts["The Matrix"].waitForExistence(timeout: 30), "A link opens its title")
         shot("32-Link")
+    }
+
+    func testBrowsing() {
+        app.tabBars.buttons["Explore"].tap()
+        XCTAssertTrue(app.buttons["Horror"].waitForExistence(timeout: 90))
+        scroll(to: app.staticTexts["Hidden gems"])
+        shot("50-Explore-more")
+        scroll(to: app.staticTexts["By decade"])
+        shot("51-Explore-end")
+        for _ in 0..<8 where !app.buttons["Horror"].isHittable { app.swipeDown() }
+        app.buttons["Horror"].tap()
+        XCTAssertTrue(app.buttons["Most watched"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 40))
+        shot("52-Horror")
+        app.buttons["Most watched"].tap()
+        app.buttons["Best rated"].tap()
+        XCTAssertTrue(app.buttons["Clear filters"].waitForExistence(timeout: 10))
+        app.buttons["Any year"].tap()
+        shot("53-Years", after: 1)
+        app.buttons["2025"].tap()
+        XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 40))
+        shot("54-Filtered")
+        app.buttons["poster"].firstMatch.tap()
+        let person = app.buttons["maker"].firstMatch
+        XCTAssertTrue(person.waitForExistence(timeout: 30))
+        scroll(to: person)
+        shot("55-Cast")
+        person.tap()
+        XCTAssertTrue(app.buttons["Best known"].waitForExistence(timeout: 30))
+        shot("56-Person")
     }
 
     func testCalendarLibraryRemoteAndSettings() {

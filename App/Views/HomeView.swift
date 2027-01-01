@@ -36,10 +36,11 @@ struct HomeView: View {
 
     @ViewBuilder private func top(inset: CGFloat) -> some View {
         let kind: Title.Kind? = filter == .movies ? .movie : filter == .series ? .series : nil
-        if filter != .anime, filter != .documentaries, let featured = model.featured(kind) {
-            Hero(title: featured.title, label: featured.label, inset: inset).id(featured.title.id)
-        } else {
+        let featured = filter == .anime || filter == .documentaries ? [] : model.featured(kind)
+        if featured.isEmpty {
             TabHeader(name: "Companion").padding(.top, inset + 8)
+        } else {
+            Heroes(items: featured, inset: inset).id(kind)
         }
     }
 
@@ -129,21 +130,55 @@ struct HomeView: View {
     }
 }
 
-/// The big picture at the top.
+/// The big pictures at the top. They change by themselves, or with a swipe.
+private struct Heroes: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let items: [AppModel.Featured]
+    let inset: CGFloat
+    @State private var shown: String?
+
+    private var index: Int { items.firstIndex { $0.id == shown } ?? 0 }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(items) { item in Hero(title: item.title, label: item.label).containerRelativeFrame(.horizontal).id(item.id) }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $shown)
+        .scrollIndicators(.hidden)
+        .overlay(alignment: .top) { TabHeader(name: "Companion").padding(.top, inset + 8) }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 6) {
+                ForEach(items.indices, id: \.self) { Capsule().fill($0 == index ? Color.amber : Color.ink.opacity(0.35)).frame(width: $0 == index ? 20 : 6, height: 6) }
+            }
+            .animation(.snappy, value: index)
+            .accessibilityHidden(true)
+        }
+        .task(id: shown) {
+            // Starts over after every swipe, and stays put for anyone who asked for less motion.
+            guard !reduceMotion, items.count > 1 else { return }
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { shown = items[(index + 1) % items.count].id }
+        }
+    }
+}
+
 private struct Hero: View {
     @Environment(AppModel.self) private var model
     @Environment(TVModel.self) private var tv
     let title: Title
     let label: String
-    let inset: CGFloat
     @State private var problem: String?
 
     private var isSaved: Bool { model.library.item(for: title) != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TabHeader(name: "Companion").padding(.horizontal, -16)
-            Spacer(minLength: 150)
+            Spacer(minLength: 0)
             NavigationLink(value: title) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Color.amber)
@@ -166,8 +201,8 @@ private struct Hero: View {
             if let problem { Text(problem).font(.caption).foregroundStyle(Color.amber) }
         }
         .padding(.horizontal)
-        .padding(.top, inset + 8)
-        .frame(minHeight: 500, alignment: .bottom)
+        .padding(.bottom, 24)
+        .frame(height: 560, alignment: .bottom)
         .background {
             WebImage(url: title.anyBackground)
                 .overlay {
@@ -251,10 +286,10 @@ private struct KeepWatchingCard: View {
 private struct TopTenRow: View {
     @Environment(AppModel.self) private var model
     let kind: Title.Kind
-    @State private var isToday = true
+    @State private var span = Simkl.Span.today
 
     var body: some View {
-        let titles = model.topTen(kind, today: isToday)
+        let titles = model.topTen(kind, span)
         if !titles.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -266,7 +301,7 @@ private struct TopTenRow: View {
                     }
                     .buttonStyle(.plain)
                     Spacer(minLength: 8)
-                    Segments(options: [(true, "Today"), (false, "This week")], selection: $isToday, isAmber: true).frame(width: 164)
+                    Segments(options: [(Simkl.Span.today, "Today"), (.week, "Week"), (.month, "Month")], selection: $span, isAmber: true).frame(width: 188)
                 }
                 .padding(.horizontal)
                 SideScroll(spacing: 14) {

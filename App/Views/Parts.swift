@@ -1,30 +1,6 @@
 import CompanionKit
 import SwiftUI
 
-/// A picture from the web, kept once loaded.
-struct WebImage: View {
-    let url: URL?
-    @State private var image: UIImage?
-    private static let cache = NSCache<NSURL, UIImage>()
-
-    var body: some View {
-        // The picture fills whatever space it's given without changing its size.
-        Rectangle().fill(Color.card)
-            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
-            .clipped()
-            .task(id: url) {
-                guard let url else { return image = nil }
-                if let kept = Self.cache.object(forKey: url as NSURL) { return image = kept }
-                image = nil
-                guard let (data, _) = try? await URLSession.shared.data(from: url), let loaded = UIImage(data: data),
-                      let ready = await loaded.byPreparingForDisplay(), !Task.isCancelled else { return }
-                Self.cache.setObject(ready, forKey: url as NSURL)
-                image = ready
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 extension Title {
     /// Simkl's library has no picture for some titles; this one is found by IMDb id.
     var anyPoster: URL? { poster ?? ids.imdb.flatMap { URL(string: "https://images.metahub.space/poster/medium/\($0)/img") } }
@@ -39,7 +15,7 @@ extension Title {
 
 /// Where a tap can lead besides a title.
 enum Route: Hashable {
-    case topTen(Title.Kind), theaters, genre(String), titles(String, [Title])
+    case topTen(Title.Kind), theaters, browse(Browse), maker(Maker), titles(String, [Title])
 }
 
 extension View {
@@ -50,7 +26,8 @@ extension View {
                 switch route {
                 case .topTen(let kind): TopTenView(kind: kind)
                 case .theaters: TheatersView()
-                case .genre(let name): GenreView(genre: name)
+                case .browse(let browse): BrowseView(browse: browse)
+                case .maker(let maker): MakerView(maker: maker)
                 case .titles(let name, let titles):
                     ScrollView { PosterGrid(titles: titles).padding() }.pushedPage(name)
                 }

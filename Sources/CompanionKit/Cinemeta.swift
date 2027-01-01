@@ -9,10 +9,12 @@ public struct Cinemeta: Sendable {
         public var title: Title
         public var episodes: [Episode]
         public var trailers: [Trailer]
-        public init(title: Title, episodes: [Episode], trailers: [Trailer] = []) {
+        public var makers: [Maker]
+        public init(title: Title, episodes: [Episode], trailers: [Trailer] = [], makers: [Maker] = []) {
             self.title = title
             self.episodes = episodes
             self.trailers = trailers
+            self.makers = makers
         }
     }
 
@@ -56,7 +58,7 @@ public struct Cinemeta: Sendable {
         guard let meta = try? JSONDecoder().decode(MetaAnswer.self, from: response.body).meta, let title = meta.title(kind) else { return nil }
         let episodes = (meta.videos?.items ?? []).compactMap(\.value)
         return Details(title: title, episodes: episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) },
-                       trailers: (meta.trailers?.items ?? []).compactMap { Trailer(youtube: $0.source, name: $0.type) })
+                       trailers: (meta.trailers?.items ?? []).compactMap { Trailer(youtube: $0.source, name: $0.type) }, makers: meta.makers)
     }
 
     /// For an id that doesn't say whether it's a movie or a series.
@@ -95,6 +97,17 @@ public struct Cinemeta: Sendable {
         let moviedb_id: Loose?
         let videos: Lossy<Video>?
         let trailers: Lossy<Clip>?
+
+        let cast: Names?
+        let director: Names?
+        let writer: Names?
+
+        /// Everyone once, with the first thing they did.
+        var makers: [Maker] {
+            var seen = Set<String>()
+            return [(director, "Director"), (cast, "Cast"), (writer, "Writer")].flatMap { names, role in (names?.all ?? []).map { Maker(.person, name: $0, role: role) } }
+                .filter { seen.insert($0.name).inserted }
+        }
 
         struct Clip: Decodable { let source: String?, type: String? }
 

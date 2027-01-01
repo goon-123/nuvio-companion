@@ -51,7 +51,7 @@ public protocol SimklTokenStore: Sendable {
 
 public actor Simkl {
     public static let appName = "nuvio-companion"
-    public static let appVersion = "0.2"
+    public static let appVersion = "0.3"
 
     private let http: HTTPLoading
     private let store: SimklTokenStore
@@ -267,7 +267,7 @@ public actor Simkl {
         }
     }
 
-    private func personal(_ path: String, _ query: [String: String] = [:], body: Data? = nil) async throws -> Data {
+    func personal(_ path: String, _ query: [String: String] = [:], body: Data? = nil) async throws -> Data {
         var renewed = false
         while true {
             var request = request(path, query)
@@ -292,7 +292,7 @@ public actor Simkl {
 
     // MARK: The public catalog
 
-    public enum Span: String, Codable, Sendable { case today, week }
+    public enum Span: String, Codable, Sendable { case today, week, month }
 
     /// What people are watching. These are plain files that don't count toward anyone's limit.
     public func trending(_ type: SimklType, _ span: Span = .week) async throws -> [Title] {
@@ -330,11 +330,11 @@ public actor Simkl {
         return try JSONDecoder().decode(SimklMovieFacts.self, from: try await page(type, id)).value(country: country)
     }
 
-    private func calendar(_ type: SimklType, _ month: Month) async throws -> Data {
+    func calendar(_ type: SimklType, _ month: Month) async throws -> Data {
         try await file("/calendar/v2/\(month.year)/\(month.month)/\(type == .movies ? "movie_release" : type.catalog).json")
     }
 
-    private func file(_ path: String) async throws -> Data {
+    func file(_ path: String) async throws -> Data {
         let answer = try await http.load(request(path, host: "data.simkl.in"))
         guard answer.status == 200 else { throw SimklError.server(answer.status) }
         return answer.body
@@ -355,7 +355,7 @@ public actor Simkl {
     }
 
     /// Everything Simkl has on one title, kept while the app is open.
-    private func page(_ type: SimklType, _ id: Int) async throws -> Data {
+    func page(_ type: SimklType, _ id: Int) async throws -> Data {
         if let kept = pages[id] { return kept }
         let answer = try await http.load(request("/\(type.catalog)/\(id)", ["extended": "full"]))
         guard answer.status == 200 else { throw SimklError.server(answer.status) }
@@ -376,7 +376,7 @@ public actor Simkl {
         return try await resolve(simkl: simkl, type)
     }
 
-    private func simklID(of title: Title) async throws -> (SimklType, Int)? {
+    func simklID(of title: Title) async throws -> (SimklType, Int)? {
         if let id = title.ids.simkl { return (title.isAnime ? .anime : title.kind == .movie ? .movies : .shows, id) }
         guard let imdb = title.ids.imdb else { return nil }
         if let kept = known[imdb] { return kept }

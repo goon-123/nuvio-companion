@@ -2,17 +2,36 @@ import CompanionKit
 import SwiftUI
 
 struct TopTenView: View {
+    enum Chart: Hashable { case today, week, month, past }
+
     @Environment(AppModel.self) private var model
     @State var kind: Title.Kind
-    @State private var isToday = true
+    @State private var chart = Chart.today
+    /// The month being looked back at, or the whole year when it has none.
+    @State private var year = Day.today.monthOfYear.adding(-1).year
+    @State private var month: Int? = Day.today.monthOfYear.adding(-1).month
+    @State private var past: [Title] = []
+    @State private var loaded: String?
+    @State private var isLoading = false
+    @State private var problem: String?
+
+    private var titles: [Title] {
+        switch chart {
+        case .today: model.topTen(kind, .today)
+        case .week: model.topTen(kind, .week)
+        case .month: model.topTen(kind, .month)
+        case .past: past
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 Segments(options: [(Title.Kind.movie, "Movies"), (.series, "Shows")], selection: $kind)
-                Segments(options: [(true, "Today"), (false, "This week")], selection: $isToday, isAmber: true)
+                Segments(options: [(Chart.today, "Today"), (.week, "Week"), (.month, "Month"), (.past, "Past")], selection: $chart, isAmber: true)
+                if chart == .past { lookBack }
                 VStack(spacing: 0) {
-                    ForEach(Array(model.topTen(kind, today: isToday).enumerated()), id: \.element.id) { index, title in
+                    ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
                         Hairline()
                         row(index + 1, title)
                     }
@@ -21,6 +40,72 @@ struct TopTenView: View {
             .padding()
         }
         .pushedPage("Top 10")
+        .task(id: asked) { if chart == .past, loaded != asked { await load() } }
+    }
+
+    private var asked: String { "\(kind) \(chart) \(year) \(month ?? 0)" }
+
+    private var lookBack: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                step("Earlier", "chevron.left", -1)
+                Menu {
+                    Picker("Month", selection: $month) {
+                        Text("Whole year").tag(Int?.none)
+                        ForEach(1...12, id: \.self) { number in
+                            if Month(year, number) <= Day.today.monthOfYear { Text(Self.name(number)).tag(Int?.some(number)) }
+                        }
+                    }
+                } label: { choice(month.map(Self.name) ?? "Whole year") }
+                Menu {
+                    Picker("Year", selection: Binding(get: { year }, set: { new in
+                        year = new
+                        if let month, Month(new, month) > Day.today.monthOfYear { self.month = Day.today.month }
+                    })) { ForEach(Array((1930...Day.today.year).reversed()), id: \.self) { Text(verbatim: "\($0)") } }
+                } label: { choice("\(year)") }
+                step("Later", "chevron.right", 1)
+            }
+            Text("The best known \(kind == .movie ? "movies that came out" : "shows that started") then. Nobody keeps what was watched most in past months.")
+                .font(.caption).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+            if isLoading { ProgressView().padding(.top, 30) }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Color.amber).multilineTextAlignment(.center).padding(.top, 20) }
+        }
+    }
+
+    private static func name(_ month: Int) -> String { Calendar.current.standaloneMonthSymbols[month - 1] }
+
+    private func choice(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.amber)
+        }
+        .foregroundStyle(Color.ink).frame(maxWidth: .infinity, minHeight: 44).background(Color.card, in: .rect(cornerRadius: 12))
+    }
+
+    private func step(_ name: String, _ symbol: String, _ by: Int) -> some View {
+        let next = month.map { Month(year, $0).adding(by) } ?? Month(year + by, 1)
+        return Button {
+            year = next.year
+            if month != nil { month = next.month }
+        } label: { RoundIcon(symbol: symbol) }
+            .buttonStyle(.plain).disabled(next > Day.today.monthOfYear || next.year < 1930).opacity(next > Day.today.monthOfYear ? 0.35 : 1).accessibilityLabel(name)
+    }
+
+    private func load() async {
+        past = []
+        problem = nil
+        isLoading = true
+        do {
+            let found = try await model.biggest(kind, year: year, month: month)
+            guard !Task.isCancelled else { return }
+            past = Array(found.prefix(10))
+            loaded = asked
+            if past.isEmpty { problem = "Nothing known came out then." }
+        } catch {
+            guard !Task.isCancelled else { return }
+            problem = model.isConnected ? error.localizedDescription : "Connect Simkl to look this far back."
+        }
+        isLoading = false
     }
 
     private func row(_ place: Int, _ title: Title) -> some View {

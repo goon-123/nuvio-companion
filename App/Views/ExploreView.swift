@@ -9,6 +9,7 @@ struct ExploreView: View {
     @State private var message: String?
     @State private var isSearching = false
     @State private var showsAll = false
+    @State private var type = SimklType.movies
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -50,45 +51,91 @@ struct ExploreView: View {
 
     private static let colors: [UInt32] = [0x7a1f2c, 0x1d4a70, 0x8a460f, 0x6a5a0e, 0x3d3880, 0x4a5a35, 0x6b2a63, 0x1f5d55]
 
-    /// The most liked ones first.
-    private static let order = ["Action", "Comedy", "Sci-Fi", "Crime", "Fantasy", "Horror", "Drama", "Thriller", "Adventure", "Animation",
-                                "Documentary", "Family", "History", "Mystery", "Romance", "War", "Western"]
+    /// The most liked ones first, then the rest by name.
+    private static let order = ["Action", "Comedy", "Science Fiction", "Sci-Fi", "Crime", "Fantasy", "Horror", "Drama", "Isekai", "Shounen", "Thriller", "Adventure",
+                                "Animation", "Romance", "Korean Drama", "Supernatural", "Mystery", "Documentary"]
+
+    private var genres: [Genre] {
+        (model.genres[type] ?? []).sorted { (Self.order.firstIndex(of: $0.name) ?? 99, $0.name) < (Self.order.firstIndex(of: $1.name) ?? 99, $1.name) }
+    }
 
     private var browse: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            VStack(alignment: .leading, spacing: 12) {
-                Heading(text: "Categories") { Button(showsAll ? "Show fewer" : "See all") { withAnimation { showsAll.toggle() } } }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    let covers = covers
-                    ForEach(Array(Self.order.prefix(showsAll ? 17 : 6).enumerated()), id: \.element) { index, name in
-                        NavigationLink(value: Route.genre(name)) { GenreTile(name: name, color: Color(rgb: Self.colors[index % Self.colors.count]), cover: covers[name]) }.buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
+        let all = model.popular[type] ?? []
+        return VStack(alignment: .leading, spacing: 30) {
+            Segments(options: SimklType.shown.map { ($0, $0.name) }, selection: $type).padding(.horizontal)
+            HStack(spacing: 10) {
+                NavigationLink(value: Route.browse(Browse(type: type))) { Label("Sort and filter", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity) }.buttonStyle(BigButton(isMain: false))
+                Button { if let title = model.surprise(type) { path.append(title) } } label: { Label("Surprise me", systemImage: "dice").frame(maxWidth: .infinity) }
+                    .buttonStyle(BigButton()).disabled(all.isEmpty)
             }
-            if !model.opening.isEmpty {
+            .padding(.horizontal)
+            if !genres.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Heading(text: "Categories") { Button(showsAll ? "Show fewer" : "See all \(genres.count)") { withAnimation { showsAll.toggle() } } }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        let covers = covers(all)
+                        ForEach(Array(genres.prefix(showsAll ? 99 : 6).enumerated()), id: \.element) { index, genre in
+                            NavigationLink(value: Route.browse(Browse(type: type, genre: genre))) {
+                                GenreTile(name: genre.name, color: Color(rgb: Self.colors[index % Self.colors.count]), cover: covers[genre.name])
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            row("Best rated", "Among this month's 500 most watched", Browse(type: type, sort: .rating), Array(Browse(type: type, sort: .rating).apply(to: all).prefix(20)))
+            row("Hidden gems", "Well liked, but not many are watching them", nil, Browse.hiddenGems(in: all))
+            if type == .shows, !model.networks.isEmpty {
+                pills("Networks", model.networks.prefix(20).map { ($0, Browse(type: .shows, network: $0)) })
+            }
+            pills("By decade", BrowseView.decades.map { ("\($0)s", Browse(type: type, sort: .known, years: .decade($0))) })
+            if type != .anime { pills("By country", Country.all.map { ("\(Country.flag($0)) \(Country.name($0))", Browse(type: type, country: $0)) }) }
+            if type == .movies, !model.opening.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Heading("Coming soon", note: "Tap the bell for a reminder", all: .theaters)
                     ComingList(releases: Array(model.opening.prefix(3)))
                 }
             }
-            PosterRow(heading: "New to watch at home", titles: model.releases.atHome.map(\.title))
-            PosterRow(heading: "Popular movies this week", titles: model.trending.movies)
-            PosterRow(heading: "Popular shows this week", titles: model.trending.shows)
+            if type == .movies { PosterRow(heading: "New to watch at home", titles: model.releases.atHome.map(\.title)) }
         }
-        .padding(.top, 10).padding(.bottom, 90)
+        .padding(.top, 4).padding(.bottom, 90)
+        .task(id: type) {
+            await model.loadGenres(type)
+            await model.loadPopular(type)
+        }
     }
 
-    /// A poster for each category, no movie twice.
-    private var covers: [String: URL] {
+    @ViewBuilder private func row(_ name: String, _ note: String, _ browse: Browse?, _ found: [Found]) -> some View {
+        if found.count >= 4 {
+            VStack(alignment: .leading, spacing: 12) {
+                Heading(name, note: note, all: browse.map(Route.browse) ?? .titles(name, found.map(\.title)))
+                SideScroll { ForEach(found.prefix(20)) { FoundCard(found: $0, width: 118) } }
+            }
+        }
+    }
+
+    private func pills(_ name: String, _ choices: [(String, Browse)]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Heading(name)
+            SideScroll(spacing: 8) {
+                ForEach(choices, id: \.0) { text, browse in
+                    NavigationLink(value: Route.browse(browse)) {
+                        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).padding(.horizontal, 18).frame(minHeight: 50).background(Color.card, in: .rect(cornerRadius: 13))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// A poster for each category, no title twice.
+    private func covers(_ all: [Found]) -> [String: URL] {
         var out: [String: URL] = [:], used = Set<String>()
-        for name in Self.order {
-            let words = name == "Sci-Fi" ? ["Science Fiction", "Sci-Fi"] : [name]
-            guard let title = (model.trending.movies + model.trending.shows).first(where: { title in
-                !used.contains(title.id) && title.poster != nil && title.genres.contains { words.contains($0) }
-            }) else { continue }
-            used.insert(title.id)
-            out[name] = title.poster
+        for genre in genres {
+            guard let found = all.first(where: { !used.contains($0.id) && $0.title.poster != nil && $0.title.genres.contains(genre.name) }) else { continue }
+            used.insert(found.id)
+            out[genre.name] = found.title.poster
         }
         return out
     }
@@ -148,53 +195,5 @@ private struct GenreTile: View {
             .overlay(alignment: .topLeading) { Text(name).font(.subheadline.weight(.bold)).foregroundStyle(Color.ink).padding(13) }
             .clipShape(.rect(cornerRadius: 14))
             .contentShape(.rect)
-    }
-}
-
-struct GenreView: View {
-    @Environment(AppModel.self) private var model
-    let genre: String
-    @State private var kind = Title.Kind.movie
-    @State private var titles: [Title] = []
-    @State private var skip = 0
-    @State private var isDone = false
-    @State private var problem: String?
-
-    var body: some View {
-        ScrollView {
-            Segments(options: [(Title.Kind.movie, "Movies"), (.series, "Shows")], selection: $kind).padding()
-            PosterGrid(titles: titles).padding(.horizontal)
-            if let problem {
-                Text(problem).font(.footnote).foregroundStyle(Color.quiet).padding()
-                Button("Try again") { Task { await more() } }
-            } else if !isDone {
-                // Coming on screen is what loads the next page.
-                LazyVStack { ProgressView().padding().id(titles.count).task(id: titles.count) { await more() } }
-            }
-        }
-        .pushedPage(genre)
-        .onChange(of: kind) {
-            titles = []
-            skip = 0
-            isDone = false
-            problem = nil
-        }
-    }
-
-    private func more() async {
-        let asked = kind
-        do {
-            let page = try await model.catalog.popular(asked, genre: genre, skip: skip)
-            guard asked == kind, !Task.isCancelled else { return }
-            problem = nil
-            let known = Set(titles.map(\.id))
-            let new = page.filter { !known.contains($0.id) }
-            skip += page.count
-            isDone = new.isEmpty
-            titles += new
-        } catch {
-            guard asked == kind, !Task.isCancelled else { return }
-            problem = error.localizedDescription
-        }
     }
 }

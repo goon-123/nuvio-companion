@@ -11,6 +11,8 @@ struct DetailView: View {
     @State private var related: [Title] = []
     @State private var trailers: [Trailer] = []
     @State private var movie: MovieFacts?
+    @State private var makers: [Maker] = []
+    @State private var network: String?
     @State private var isLoading = true
     @State private var showsMark = false
     @State private var problem: String?
@@ -43,11 +45,14 @@ struct DetailView: View {
                     if isWaiting { waitButton } else { playButton }
                     actions
                     if let problem { Text(problem).font(.footnote).foregroundStyle(Color.amber) }
+                    tags
                     if let overview = title.overview { Text(overview).font(.subheadline).foregroundStyle(Color.ink.opacity(0.9)).lineSpacing(3) }
                 }
                 .padding(.horizontal)
                 if title.kind == .movie, let dates, isWaiting || isRecent(dates) { timeline(dates) }
                 if title.kind == .series { episodeList }
+                MakerRow(heading: "Cast and crew", makers: makers.filter { $0.kind == .person })
+                MakerRow(heading: "Studios", makers: makers.filter { $0.kind == .studio })
                 PosterRow(heading: "More like this", titles: related)
             }
             .padding(.bottom, 90)
@@ -136,6 +141,26 @@ struct DetailView: View {
         .frame(maxWidth: .infinity, minHeight: 64)
         .background(Color.control, in: .rect(cornerRadius: 13))
         .contentShape(.rect)
+    }
+
+    /// The network and the categories, each leading to more of the same.
+    @ViewBuilder private var tags: some View {
+        let type: SimklType = title.isAnime ? .anime : title.kind == .movie ? .movies : .shows
+        let known = (model.genres[type] ?? []).filter { genre in title.genres.contains { $0 == genre.name || ($0 == "Sci-Fi" && genre.name == "Science Fiction") } }
+        if network != nil || !known.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if let network { NavigationLink(value: Route.browse(Browse(type: .shows, network: network))) { tag(network, .amber) }.accessibilityIdentifier("network") }
+                    ForEach(known) { genre in NavigationLink(value: Route.browse(Browse(type: type, genre: genre))) { tag(genre.name, .ink) } }
+                }
+                .buttonStyle(.plain).padding(.horizontal)
+            }
+            .scrollIndicators(.hidden).padding(.horizontal, -16)
+        }
+    }
+
+    private func tag(_ name: String, _ color: Color) -> some View {
+        Text(name).font(.footnote.weight(.semibold)).foregroundStyle(color).padding(.horizontal, 14).frame(minHeight: 38).background(Color.card, in: .capsule)
     }
 
     // MARK: Release dates
@@ -244,6 +269,9 @@ struct DetailView: View {
 
     private func load() async {
         guard isLoading else { return }
+        // The catalog's own lists don't have the IMDb id, which the details and the episodes are found by.
+        if title.ids.imdb == nil, let id = title.ids.simkl, let full = try? await model.simkl.resolve(simkl: id, title.isAnime ? .anime : title.kind == .movie ? .movies : .shows) { title = full }
+        async let companies = try? model.simkl.companies(of: title)
         async let more = try? model.simkl.related(to: title)
         async let found = title.kind == .movie ? model.facts(of: title) : nil
         if let imdb = title.ids.imdb, let details = try? await model.catalog.details(title.kind, imdb: imdb) {
@@ -257,11 +285,15 @@ struct DetailView: View {
             title = full
             episodes = details.episodes
             trailers = details.trailers
+            makers = details.makers
             season = next?.season ?? seasons.first ?? 1
         }
         movie = await found
         if let better = movie?.trailers, !better.isEmpty { trailers = better }
         related = await more ?? []
+        let made = await companies
+        network = made?.network
+        await model.loadGenres(title.isAnime ? .anime : title.kind == .movie ? .movies : .shows)
         isLoading = false
     }
 }
