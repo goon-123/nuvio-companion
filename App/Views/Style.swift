@@ -229,6 +229,7 @@ struct TVChip: View {
 /// The top of each tab: its name, the TV and settings.
 struct TabHeader: View {
     let name: String
+    var showsPower = false
     @State private var showsSettings = false
 
     var body: some View {
@@ -237,6 +238,7 @@ struct TabHeader: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             TVChip()
+            if showsPower { RemoteKey(.power, size: 38) }
             Button { showsSettings = true } label: { RoundIcon(symbol: "gearshape", size: 38) }.buttonStyle(.plain).accessibilityLabel("Settings")
         }
         .padding(.horizontal)

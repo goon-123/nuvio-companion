@@ -46,6 +46,8 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(Reminders.self) private var reminders
     @Environment(TVModel.self) private var tv
+    @Environment(\.horizontalSizeClass) private var width
+    @State private var showsRemote = false
 
     var body: some View {
         @Bindable var model = model
@@ -61,9 +63,13 @@ struct RootView: View {
         .alert("Notifications are off", isPresented: Binding(get: { reminders.problem != nil }, set: { if !$0 { reminders.problem = nil } })) {
             Button("OK") {}
         } message: { Text(reminders.problem ?? "") }
+        .overlay(alignment: .bottomTrailing) {
+            // There's room beside the page on an iPad. The Remote tab has the big one.
+            if width == .regular, model.tab != .remote { SideRemote(isOpen: $showsRemote) }
+        }
         .overlay(alignment: .bottom) {
             if let activity = tv.activity {
-                ActivityBanner(activity: activity).padding(.horizontal).padding(.bottom, 64)
+                ActivityBanner(activity: activity).frame(maxWidth: 520).padding(.horizontal).padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

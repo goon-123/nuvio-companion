@@ -133,6 +133,8 @@ private struct DayCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
                         Text(note).font(.footnote).foregroundStyle(color)
+                        // The episodes are all of shows being followed.
+                        if episode == nil { MarkText(title: title) }
                     }
                     Spacer(minLength: 0)
                 }

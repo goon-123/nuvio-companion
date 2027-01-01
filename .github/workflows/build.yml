@@ -70,6 +70,7 @@ jobs:
           - {part: 2, tests: testTopTenAndTheaters}
           - {part: 3, tests: testShowAndMarking testCalendarLibraryRemoteAndSettings}
           - {part: 4, tests: testBrowsing}
+          - {part: 5, tests: testPad, device: iPad}
     runs-on: macos-15
     timeout-minutes: 35
     env:
@@ -83,7 +84,7 @@ jobs:
           only=$(printf -- '-only-testing:UITests/ScreensTests/%s ' ${{ matrix.tests }})
           phone=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
-          found=[(r,d['name'],d['udid']) for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('iPhone 1') and 'Max' not in d['name']]
+          found=[(r,d['name'],d['udid']) for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('${{ matrix.device == 'iPad' && 'iPad Pro 11' || 'iPhone 1' }}') and 'Max' not in d['name']]
           print(sorted(found)[-1][2]); print(sorted(found)[-1], file=sys.stderr)")
           xcrun simctl boot "$phone" || true
           xcrun simctl bootstatus "$phone" -b > /dev/null
@@ -94,7 +95,7 @@ jobs:
         if: always()
         run: |
           xcrun xcresulttool export attachments --path build/Screens.xcresult --output-path build/screens
-          python3 scripts/print-screens.py build/screens 480
+          python3 scripts/print-screens.py build/screens ${{ matrix.device == 'iPad' && 900 || 480 }}
 
   release:
     name: Release

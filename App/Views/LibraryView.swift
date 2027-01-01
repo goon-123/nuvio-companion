@@ -102,7 +102,7 @@ struct LibraryView: View {
                 .font(.subheadline).foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.top, 40)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 18) {
-                ForEach(entries) { PosterCard(title: $0.title, width: nil, note: $0.note, progress: $0.progress) }
+                ForEach(entries) { PosterCard(title: $0.title, width: nil, note: $0.note, progress: $0.progress, showsMark: shelf == .sent) }
             }
         }
     }

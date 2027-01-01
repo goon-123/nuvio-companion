@@ -57,7 +57,9 @@ final class AppModel {
     private(set) var genres: [SimklType: [Genre]] = [:]
     private(set) var popular: [SimklType: [Found]] = [:]
     @ObservationIgnored private var byGenre: [String: [Found]] = [:]
-    var library: SimklLibrary
+    var library: SimklLibrary { didSet { marks = LibraryMarks(library) } }
+    /// Where each title stands, for its cover.
+    private(set) var marks: LibraryMarks
     var suggestions: Recommendations
     var played: [Played]
     var isConnected: Bool
@@ -84,7 +86,9 @@ final class AppModel {
         clientID = id
         isConnected = simkl.isConnected
         trending = demo ? Trending() : disk.read("trending", as: Trending.self) ?? Trending()
-        library = demo ? SimklLibrary() : disk.read("library", as: SimklLibrary.self) ?? SimklLibrary()
+        let saved = demo ? SimklLibrary() : disk.read("library", as: SimklLibrary.self) ?? SimklLibrary()
+        library = saved
+        marks = LibraryMarks(saved)
         suggestions = demo ? Recommendations() : disk.read("suggestions", as: Recommendations.self) ?? Recommendations()
         releases = demo ? Releases() : disk.read("releases", as: Releases.self) ?? Releases()
         months = demo ? [] : disk.read("months", as: [AiringMonth].self) ?? []

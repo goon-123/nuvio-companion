@@ -40,12 +40,71 @@ extension View {
     }
 }
 
+extension SimklStatus {
+    /// What a cover says about the title.
+    var mark: (name: String, symbol: String, ink: Color, fill: Color) {
+        switch self {
+        case .completed: ("Watched", "checkmark", .onAmber, .seen)
+        case .watching: ("Watching", "play.fill", .onAmber, .amber)
+        case .plantowatch: ("In your list", "bookmark.fill", .amber, .page)
+        case .hold: ("On hold", "pause.fill", .ink, .page)
+        case .dropped: ("Dropped", "xmark", .quiet, .page)
+        }
+    }
+}
+
+/// The corner of a cover: watched, watching or in the list. Nothing for a title that isn't in the library.
+private struct LibraryMark: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let title: Title
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        let mark = model.marks[title]?.mark
+        content
+            .overlay(alignment: .topTrailing) {
+                if let mark {
+                    Image(systemName: mark.symbol).font(.system(size: size * 0.46, weight: .heavy)).foregroundStyle(mark.ink)
+                        .frame(width: size, height: size)
+                        .background(mark.fill, in: .circle)
+                        .overlay { Circle().strokeBorder(Color.page.opacity(0.35), lineWidth: 1) }
+                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                        .padding(size * 0.25)
+                        .accessibilityLabel(mark.name)
+                }
+            }
+    }
+}
+
+/// The same in words, where there's room for them.
+struct MarkText: View {
+    @Environment(AppModel.self) private var model
+    let title: Title
+
+    var body: some View {
+        if let mark = model.marks[title]?.mark {
+            HStack(spacing: 4) {
+                Image(systemName: mark.symbol).font(.caption2.weight(.bold))
+                Text(mark.name).font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(mark.fill == .page ? mark.ink : mark.fill)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+extension View {
+    func libraryMark(_ title: Title, size: CGFloat = 26) -> some View { modifier(LibraryMark(title: title, size: size)) }
+}
+
 struct PosterCard: View {
     let title: Title
     var width: CGFloat? = 118
     var note: String?
     var noteColor = Color.quiet
     var progress: Double?
+    /// Off where every cover would have the same one.
+    var showsMark = true
 
     var body: some View {
         NavigationLink(value: title) {
@@ -53,6 +112,7 @@ struct PosterCard: View {
                 WebImage(url: title.anyPoster, name: title.name).aspectRatio(2 / 3, contentMode: .fit)
                     .overlay(alignment: .bottom) { if let progress { ProgressLine(value: progress) } }
                     .clipShape(.rect(cornerRadius: 11))
+                    .modifier(MarkIf(title: showsMark ? title : nil))
                     .padding(.bottom, 3)
                 Text(title.name).font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                 Text(note ?? title.year ?? " ").font(.caption2).foregroundStyle(noteColor).lineLimit(1)
@@ -63,6 +123,11 @@ struct PosterCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("poster")
     }
+}
+
+private struct MarkIf: ViewModifier {
+    let title: Title?
+    func body(content: Content) -> some View { if let title { content.libraryMark(title) } else { content } }
 }
 
 struct ProgressLine: View {
@@ -167,6 +232,7 @@ struct ComingRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(release.title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
                         Text(release.dates.skipsTheaters ? "Out to watch at home" : "Opens in theaters").font(.caption).foregroundStyle(Color.quiet)
+                        MarkText(title: release.title)
                     }
                     Spacer(minLength: 0)
                 }

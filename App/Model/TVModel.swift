@@ -361,6 +361,12 @@ final class TVModel {
 
     // MARK: Remote
 
-    func press(_ key: KeyCode, _ direction: KeyDirection = .short) { remote?.sendKey(key, direction: direction) }
+    /// Counts the keys pressed by hand, each of which is felt.
+    private(set) var presses = 0
+
+    func press(_ key: KeyCode, _ direction: KeyDirection = .short) {
+        presses += 1
+        remote?.sendKey(key, direction: direction)
+    }
     func type(_ text: String) { remote?.type(text) }
 }

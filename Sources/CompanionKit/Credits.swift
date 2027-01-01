@@ -21,11 +21,17 @@ public struct Maker: Codable, Hashable, Identifiable, Sendable {
 
     public var id: String { "\(kind.rawValue):\(name)" }
 
+    /// The two lists don't always write a name the same way: "Bong Joon Ho" and "Bong Joon-ho" are one person.
+    private var key: String {
+        let plain = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US")).filter(\.isLetter)
+        return "\(kind.rawValue):\(plain.isEmpty ? name : plain)"
+    }
+
     /// The catalog has the leading roles in order but few of them; the other list has more, with photos.
     public static func merge(_ catalog: [Maker], _ more: [Maker]) -> [Maker] {
-        let known = Dictionary(more.map { ($0.id, $0) }) { a, _ in a }
+        let known = Dictionary(more.map { ($0.key, $0) }) { a, _ in a }
         let full = catalog.map { maker -> Maker in
-            guard let found = known[maker.id] else { return maker }
+            guard let found = known[maker.key] else { return maker }
             var maker = maker
             maker.photo = found.photo
             maker.wikidata = found.wikidata
@@ -34,7 +40,7 @@ public struct Maker: Codable, Hashable, Identifiable, Sendable {
         var seen = Set<String>()
         func named(_ role: String, _ list: [Maker]) -> [Maker] { list.filter { $0.role == role } }
         return (named("Director", full) + named("Director", more) + named("Creator", more) + named("Cast", full) + named("Cast", more)
-            + named("Writer", full) + more.filter { $0.kind == .studio }).filter { seen.insert($0.id).inserted }
+            + named("Writer", full) + more.filter { $0.kind == .studio }).filter { seen.insert($0.key).inserted }
     }
 }
 

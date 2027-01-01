@@ -120,6 +120,7 @@ struct TopTenView: View {
                         Text(title.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
                         Text(isInTheaters ? "In theaters, opened \(release?.dates.theaters?.short ?? "")" : [title.year, title.genres.first].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(Color.quiet)
+                        MarkText(title: title)
                     }
                     Spacer(minLength: 0)
                 }
@@ -154,8 +155,8 @@ struct TheatersView: View {
 
     private func card(_ release: MovieRelease) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            NavigationLink(value: release.title) { WebImage(url: release.title.anyPoster).frame(width: 104, height: 156).clipShape(.rect(cornerRadius: 11)) }
-                .buttonStyle(.plain).accessibilityLabel(release.title.name)
+            NavigationLink(value: release.title) { WebImage(url: release.title.anyPoster).frame(width: 104, height: 156).clipShape(.rect(cornerRadius: 11)).libraryMark(release.title) }
+                .buttonStyle(.plain).accessibilityLabel(release.title.name).accessibilityValue(model.marks[release.title]?.mark.name ?? "")
             VStack(alignment: .leading, spacing: 5) {
                 Text(release.title.name).font(.wide(.headline)).foregroundStyle(Color.ink).lineLimit(3)
                 if let day = release.dates.theaters {

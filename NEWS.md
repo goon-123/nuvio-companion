@@ -1,6 +1,4 @@
-- Sort and filter every category, with hidden gems and "Surprise me"
-- Tap a director, actor, studio, network or genre to see more
-- Top 10 of today, the week, the month, or any past month or year
-- Several pictures at the top of Home
-- Pictures are kept, so they don't flash when switching tabs
-- Single episodes no longer show on a person's page
+- Covers show what you've watched, what you're watching and what's in your list
+- A remote made for the iPad: bigger controls, and arrows or a swipe pad
+- On the iPad, a remote that slides in over any other tab
+- The same person no longer shows twice under Cast and crew

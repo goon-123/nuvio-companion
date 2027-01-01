@@ -111,6 +111,14 @@ final class ScreensTests: XCTestCase {
         field.typeText("https://www.imdb.com/title/tt0133093/")
         XCTAssertTrue(app.staticTexts["The Matrix"].waitForExistence(timeout: 30), "A link opens its title")
         shot("32-Link")
+        for (name, mark) in [("interstellar", "Watched"), ("heat", "In your list"), ("breaking bad", "Watching")] {
+            app.buttons["Clear text"].firstMatch.tap()
+            field.tap()
+            field.typeText(name)
+            let marked = app.buttons.matching(NSPredicate(format: "identifier == 'poster' AND label CONTAINS %@", mark)).firstMatch
+            XCTAssertTrue(marked.waitForExistence(timeout: 30), "\(name) is marked \(mark)")
+            shot("33-Mark-\(name)")
+        }
     }
 
     func testBrowsing() {
@@ -158,5 +166,47 @@ final class ScreensTests: XCTestCase {
         shot("43-Remote")
         app.buttons["Settings"].firstMatch.tap()
         shot("44-Settings")
+    }
+
+    // MARK: iPad
+
+    private func openTab(_ name: String) {
+        let inBar = app.tabBars.buttons[name].firstMatch
+        (inBar.exists ? inBar : app.buttons[name].firstMatch).tap()
+    }
+
+    func testPad() {
+        XCTAssertTrue(app.staticTexts["43% watched"].waitForExistence(timeout: 90))
+        openTab("Remote")
+        XCTAssertTrue(app.staticTexts["Nothing sent yet"].waitForExistence(timeout: 10))
+        shot("60-Pad-empty")
+        openTab("Home")
+        scroll(to: app.buttons["Play Breaking Bad on TV"].firstMatch)
+        app.buttons["Play Breaking Bad on TV"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Breaking Bad S2 E4 is open in Nuvio"].waitForExistence(timeout: 10))
+        app.buttons["Open the remote"].tap()
+        XCTAssertTrue(app.buttons["Close the remote"].waitForExistence(timeout: 5))
+        shot("61-Pad-side")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        shot("62-Pad-side-sideways")
+        app.buttons["Close the remote"].tap()
+        XCTAssertTrue(app.buttons["Open the remote"].waitForExistence(timeout: 5))
+        openTab("Remote")
+        XCTAssertFalse(app.buttons["Open the remote"].exists, "The Remote tab has the big one")
+        XCTAssertTrue(app.staticTexts["Last sent to your TV"].waitForExistence(timeout: 5))
+        shot("63-Pad-sideways")
+        app.buttons["Swipe"].tap()
+        XCTAssertTrue(app.buttons["Swipe pad"].waitForExistence(timeout: 5))
+        shot("64-Pad-sideways-swipe")
+        XCUIDevice.shared.orientation = .portrait
+        shot("65-Pad-swipe")
+        app.buttons["Arrows"].tap()
+        XCTAssertTrue(app.buttons["OK"].waitForExistence(timeout: 5))
+        for key in ["Up", "Down", "Left", "Right", "OK", "Back", "TV home", "Mute", "Volume up", "Volume down", "Play or pause", "Rewind", "Fast forward", "Power"] {
+            XCTAssertTrue(app.buttons[key].firstMatch.isHittable, "\(key) can be pressed")
+        }
+        shot("66-Pad")
+        app.textFields.firstMatch.tap()
+        shot("67-Pad-typing")
     }
 }

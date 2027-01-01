@@ -174,14 +174,17 @@ private struct Hero: View {
     let label: String
     @State private var problem: String?
 
-    private var isSaved: Bool { model.library.item(for: title) != nil }
+    private var saved: SimklStatus? { model.library.item(for: title)?.status }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Spacer(minLength: 0)
             NavigationLink(value: title) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Color.amber)
+                    HStack(spacing: 10) {
+                        Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Color.amber)
+                        MarkText(title: title)
+                    }
                     Text(title.name).font(.wide(.title, .heavy)).foregroundStyle(Color.ink).lineLimit(3).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
                     Text(title.facts).font(.footnote).foregroundStyle(Color.ink.opacity(0.85)).lineLimit(1)
                 }
@@ -194,8 +197,8 @@ private struct Hero: View {
                     .buttonStyle(BigButton())
                 TrailerButton(title: title) { Label("Trailer", systemImage: "film") }.buttonStyle(BigButton(isMain: false))
                 if model.isConnected {
-                    Button { Task { await plan() } } label: { Image(systemName: isSaved ? "checkmark" : "plus") }
-                        .buttonStyle(BigButton(isMain: false)).disabled(isSaved).accessibilityLabel(isSaved ? "On your list" : "Plan to watch")
+                    Button { Task { await plan() } } label: { Image(systemName: saved?.mark.symbol ?? "plus") }
+                        .buttonStyle(BigButton(isMain: false)).disabled(saved != nil).accessibilityLabel(saved?.mark.name ?? "Plan to watch")
                 }
             }
             if let problem { Text(problem).font(.caption).foregroundStyle(Color.amber) }
@@ -309,11 +312,12 @@ private struct TopTenRow: View {
                         NavigationLink(value: title) {
                             HStack(alignment: .bottom, spacing: -16) {
                                 Numeral(text: "\(index + 1)").stroke(Color.amber, lineWidth: 2.5).frame(width: index == 0 ? 52 : index == 9 ? 128 : 84, height: 84).padding(.bottom, 4)
-                                WebImage(url: title.anyPoster, name: title.name).frame(width: 112, height: 168).clipShape(.rect(cornerRadius: 11))
+                                WebImage(url: title.anyPoster, name: title.name).frame(width: 112, height: 168).clipShape(.rect(cornerRadius: 11)).libraryMark(title)
                             }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Number \(index + 1), \(title.name)")
+                        .accessibilityValue(model.marks[title]?.mark.name ?? "")
                     }
                 }
             }
