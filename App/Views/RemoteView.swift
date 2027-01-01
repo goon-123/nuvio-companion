@@ -127,29 +127,31 @@ private struct ArrowRing: View {
     @Environment(TVModel.self) private var tv
     let size: CGFloat
 
+    private var middle: CGFloat { size * 0.4 }
+    /// How deep and how wide the part of the ring is that stands for one arrow.
+    private var depth: CGFloat { size * 0.3 }
+    private var breadth: CGFloat { size * 0.52 }
+
     var body: some View {
-        let ok = size * 0.4, band = (size - ok) / 2
         ZStack {
             Circle().fill(Color.control)
-            VStack {
-                arrow(.dpadUp, width: ok * 1.3, height: band)
-                Spacer(minLength: 0)
-                arrow(.dpadDown, width: ok * 1.3, height: band)
-            }
-            HStack {
-                arrow(.dpadLeft, width: band, height: ok * 1.3)
-                Spacer(minLength: 0)
-                arrow(.dpadRight, width: band, height: ok * 1.3)
-            }
-            Button { tv.press(.dpadCenter) } label: {
-                Text("OK").font(.system(size: ok * 0.25, weight: .bold).width(.expanded)).foregroundStyle(Color.onAmber)
-                    .frame(width: ok, height: ok).background(Color.amber, in: .circle).contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .padding(size * 0.02)
-            .background(Color.page, in: .circle)
+            arrow(.dpadUp, width: breadth, height: depth).frame(maxHeight: .infinity, alignment: .top)
+            arrow(.dpadDown, width: breadth, height: depth).frame(maxHeight: .infinity, alignment: .bottom)
+            arrow(.dpadLeft, width: depth, height: breadth).frame(maxWidth: .infinity, alignment: .leading)
+            arrow(.dpadRight, width: depth, height: breadth).frame(maxWidth: .infinity, alignment: .trailing)
+            okKey
         }
         .frame(width: size, height: size)
+    }
+
+    private var okKey: some View {
+        Button { tv.press(.dpadCenter) } label: {
+            Text("OK").font(.system(size: middle * 0.25, weight: .bold).width(.expanded)).foregroundStyle(Color.onAmber)
+                .frame(width: middle, height: middle).background(Color.amber, in: .circle).contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .padding(size * 0.02)
+        .background(Color.page, in: .circle)
     }
 
     private func arrow(_ code: KeyCode, width: CGFloat, height: CGFloat) -> some View {
@@ -171,31 +173,9 @@ private struct SwipePad: View {
     @GestureState private var finger: CGSize?
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 36).fill(Color.control)
-            .overlay {
-                ZStack {
-                    hint("chevron.up", .top)
-                    hint("chevron.down", .bottom)
-                    hint("chevron.left", .leading)
-                    hint("chevron.right", .trailing)
-                }
-                .padding(20)
-            }
-            .overlay {
-                VStack(spacing: 6) {
-                    Circle().fill(Color.amber).frame(width: 64, height: 64).padding(.bottom, 10)
-                        .scaleEffect(finger == nil ? 1 : 0.85)
-                        .offset(x: near(finger?.width), y: near(finger?.height))
-                        .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: finger)
-                    Text("Swipe to move").font(.wide(.title3)).foregroundStyle(Color.ink)
-                    Text("Tap for OK").font(.subheadline).foregroundStyle(Color.quiet)
-                }
-            }
+        pad
             .contentShape(.rect(cornerRadius: 36))
-            .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .updating($finger) { value, finger, _ in finger = value.translation }
-                .onChanged { value in for key in steps.move(x: value.translation.width, y: value.translation.height) { tv.press(key) } }
-                .onEnded { value in if let key = steps.end(x: value.translation.width, y: value.translation.height) { tv.press(key) } })
+            .highPriorityGesture(swipe)
             // A swipe the system takes over never ends; the next one starts afresh.
             .onChange(of: finger == nil) { _, isUp in if isUp { steps = SwipeSteps() } }
             .accessibilityElement()
@@ -208,7 +188,47 @@ private struct SwipePad: View {
             .accessibilityAction(named: "Right") { tv.press(.dpadRight) }
     }
 
-    private func near(_ distance: CGFloat?) -> CGFloat { min(max((distance ?? 0) * 0.3, -40), 40) }
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($finger) { value, finger, _ in finger = value.translation }
+            .onChanged { value in
+                let keys = steps.move(x: Double(value.translation.width), y: Double(value.translation.height))
+                for key in keys { tv.press(key) }
+            }
+            .onEnded { value in
+                if let key = steps.end(x: Double(value.translation.width), y: Double(value.translation.height)) { tv.press(key) }
+            }
+    }
+
+    private var pad: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 36).fill(Color.control)
+            ZStack {
+                hint("chevron.up", .top)
+                hint("chevron.down", .bottom)
+                hint("chevron.left", .leading)
+                hint("chevron.right", .trailing)
+            }
+            .padding(20)
+            VStack(spacing: 6) {
+                dot
+                Text("Swipe to move").font(.wide(.title3)).foregroundStyle(Color.ink)
+                Text("Tap for OK").font(.subheadline).foregroundStyle(Color.quiet)
+            }
+        }
+    }
+
+    private var dot: some View {
+        Circle().fill(Color.amber).frame(width: 64, height: 64).padding(.bottom, 10)
+            .scaleEffect(finger == nil ? 1 : 0.85)
+            .offset(x: near(finger?.width), y: near(finger?.height))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: finger)
+    }
+
+    private func near(_ distance: CGFloat?) -> CGFloat {
+        let some: CGFloat = (distance ?? 0) * 0.3
+        return min(max(some, -40), 40)
+    }
 
     private func hint(_ symbol: String, _ edge: Alignment) -> some View {
         Image(systemName: symbol).font(.title2).foregroundStyle(Color.quiet.opacity(0.6)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
@@ -262,8 +282,8 @@ private struct PhoneRemote: View {
     var body: some View {
         ScrollView {
             TabHeader(name: "Remote").padding(.top, 8)
-            VStack(spacing: 26) {
-                ConnectTV()
+            VStack(spacing: 0) {
+                ConnectTV().padding(.bottom, tv.isConnected ? 0 : 26)
                 controls.disabled(!tv.isConnected).opacity(tv.isConnected ? 1 : 0.4)
             }
             .padding()
@@ -343,7 +363,9 @@ private struct WideRemote: View {
     private func upright(_ size: CGSize) -> some View {
         let side: CGFloat = min(104, size.width * 0.125)
         // What's left beside the keys, and under the card.
-        let ring = min(size.width - 64 - 2 * side - 56, size.height - 610, 600)
+        let across: CGFloat = size.width - 120 - 2 * side
+        let down: CGFloat = size.height - 610
+        let ring: CGFloat = min(across, down, 600)
         return VStack(spacing: 24) {
             VStack(spacing: 20) {
                 LastSent(height: 140)
@@ -370,10 +392,10 @@ private struct WideRemote: View {
     }
 
     private func sideways(_ size: CGSize) -> some View {
-        let half = (size.width - 64 - 40) / 2
+        let half: CGFloat = (size.width - 104) / 2
         // Under the heading and above the typing.
-        let body = size.height - 158
-        let ring = min(body - 46 - 72 - 32, half, 560)
+        let room: CGFloat = size.height - 158
+        let ring: CGFloat = min(room - 150, half, 560)
         return HStack(spacing: 40) {
             VStack(spacing: 16) {
                 LastSent(height: nil)
@@ -511,7 +533,7 @@ struct SideRemote: View {
 
     private func panel(height: CGFloat) -> some View {
         // Everything but the arrows comes to about this much.
-        let ring = min(300, max(height - 470, 180))
+        let ring: CGFloat = min(300, max(height - 470, 180))
         return VStack(spacing: 0) {
             HStack {
                 TVChip()
