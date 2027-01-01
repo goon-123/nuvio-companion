@@ -6,6 +6,11 @@ on:
     paths-ignore: [.github/workflows/tv.yml, scripts/tv-check.sh, Tests/CompanionKitTests/LiveTVTests.swift, Tests/TVAddon/**]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish this version for Feather and AltStore
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -46,6 +51,10 @@ jobs:
           unzip -tq NuvioCompanion-unsigned.ipa
           plutil -p Payload/NuvioCompanion.app/Info.plist | grep -E 'Identifier|Version|Bonjour|LocalNetwork|_tcp'
           ls -l NuvioCompanion-unsigned.ipa
+      - name: Check the source for Feather and AltStore
+        run: |
+          python3 scripts/source.py NuvioCompanion-unsigned.ipa "$GITHUB_REPOSITORY" "v$(sed -n "s/.*MARKETING_VERSION: '\(.*\)'/\1/p" project.yml)" NEWS.md "$RUNNER_TEMP/apps.json"
+          cat "$RUNNER_TEMP/apps.json"
       - uses: actions/upload-artifact@v4
         with:
           name: ipa
@@ -89,15 +98,20 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release
     needs: [core, ipa, screens]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ipa
-      - run: gh release create "$GITHUB_REF_NAME" NuvioCompanion-unsigned.ipa --repo "$GITHUB_REPOSITORY" --prerelease --title "Companion $GITHUB_REF_NAME" --notes "Unsigned IPA for sideloading. iOS 17 or later."
+      - name: Publish the IPA and the source that points to it
+        run: |
+          tag=v$(sed -n "s/.*MARKETING_VERSION: '\(.*\)'/\1/p" project.yml)
+          python3 scripts/source.py NuvioCompanion-unsigned.ipa "$GITHUB_REPOSITORY" "$tag" NEWS.md apps.json
+          gh release create "$tag" NuvioCompanion-unsigned.ipa apps.json --target "$GITHUB_SHA" --title "Companion $tag" --notes-file NEWS.md
         env:
           GH_TOKEN: ${{ github.token }}

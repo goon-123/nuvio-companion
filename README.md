@@ -15,6 +15,12 @@ Not made by Nuvio or Simkl.
 
 Sideload the unsigned IPA from [Releases](https://github.com/goon-123/nuvio-companion/releases). It needs iOS 17 or later.
 
+For updates in Feather, AltStore or SideStore, add this source:
+
+```
+https://github.com/goon-123/nuvio-companion/releases/latest/download/apps.json
+```
+
 ## Two ways to play on the TV
 
 | | Pairing | USB debugging |
