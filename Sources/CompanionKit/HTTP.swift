@@ -28,7 +28,7 @@ public struct ServiceError: LocalizedError, Equatable {
 
 /// Doesn't follow redirects: where one points to is the answer (Simkl's ID lookup).
 public final class WebLoader: NSObject, HTTPLoading, URLSessionTaskDelegate, @unchecked Sendable {
-    public static let userAgent = "nuvio-companion/0.1"
+    public static let userAgent = "nuvio-companion/0.2"
     private var session: URLSession!
 
     public override init() {

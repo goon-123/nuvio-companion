@@ -51,14 +51,14 @@ public protocol SimklTokenStore: Sendable {
 
 public actor Simkl {
     public static let appName = "nuvio-companion"
-    public static let appVersion = "0.1"
+    public static let appVersion = "0.2"
 
     private let http: HTTPLoading
     private let store: SimklTokenStore
     private let now: @Sendable () -> Date
     public private(set) var clientID: String
     private var refreshing: Task<SimklToken, Error>?
-    private var related: [Int: [Title]] = [:]
+    private var pages: [Int: Data] = [:]
     private var known: [String: (SimklType, Int)] = [:]
 
     public init(clientID: String, http: HTTPLoading, store: SimklTokenStore, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -161,6 +161,11 @@ public actor Simkl {
         let activities = try JSONDecoder().decode(SimklActivities.self, from: try await personal("/sync/activities"))
         var library = saved
         library.checkedAt = now()
+        var saved = saved
+        if saved.format != SimklLibrary.currentFormat {
+            saved.watermark = nil
+            library.format = SimklLibrary.currentFormat
+        }
         guard saved.watermark == nil || activities.all != saved.watermark else { return library }
 
         let detail = ["extended": "full_anime_seasons", "episode_watched_at": "yes", "episode_tvdb_id": "yes",
@@ -186,7 +191,13 @@ public actor Simkl {
         } else {
             library.items = []
             for type in SimklType.allCases {
-                library.items += try SimklAllItems.read(try await personal("/sync/all-items/\(type.rawValue)", detail)).items
+                let path = "/sync/all-items/\(type.rawValue)"
+                do {
+                    library.items += try SimklAllItems.read(try await personal(path, detail)).items
+                } catch SimklError.server(400) {
+                    // Too many episodes for one answer: leave out the ones Simkl only assumes were watched.
+                    library.items += try SimklAllItems.read(try await personal(path, detail.merging(["include_all_episodes": "original"]) { _, b in b })).items
+                }
             }
         }
         if let paused = try? JSONDecoder().decode(Lossy<SimklPlayback>.self, from: try await personal("/sync/playback")) {
@@ -198,13 +209,62 @@ public actor Simkl {
     }
 
     public func add(_ title: Title, to status: SimklStatus) async throws {
+        try await send("/sync/add-to-list", title, ["to": status.rawValue])
+    }
+
+    /// Marks a movie, or every episode of a series that's out. Simkl puts it on the right list itself: a series still
+    /// running stays under Watching. `episodes` are the ones out so far, for anime, where each season is its own page.
+    public func markWatched(_ title: Title, episodes: [Episode] = []) async throws {
+        if title.kind == .series, !episodes.isEmpty, await isAnime(title) { return try await mark(episodes, of: title, watched: true) }
+        try await send("/sync/history", title, title.kind == .series ? ["status": SimklStatus.completed.rawValue] : [:])
+    }
+
+    /// Marks these episodes, or takes the marks off.
+    public func mark(_ episodes: [Episode], of title: Title, watched: Bool) async throws {
+        guard !episodes.isEmpty else { return }
+        let seasons = Dictionary(grouping: episodes, by: \.season).sorted { $0.key < $1.key }.map { season, list -> [String: Any] in
+            ["number": season, "episodes": list.map(\.number).sorted().map { ["number": $0] }]
+        }
+        var more: [String: Any] = ["seasons": seasons]
+        var title = title
+        if await isAnime(title) {
+            // Simkl counts anime its own way and has a page for each season; this says the numbers are everyone else's.
+            more["use_tvdb_anime_seasons"] = true
+            if title.ids.imdb != nil || title.ids.tmdb != nil { title.ids.simkl = nil }
+        }
+        try await send(watched ? "/sync/history" : "/sync/history/remove", title, more)
+    }
+
+    private func isAnime(_ title: Title) async -> Bool {
+        if title.isAnime { return true }
+        return (try? await simklID(of: title))??.0 == .anime
+    }
+
+    /// Takes a title off every list, with its history.
+    public func remove(_ title: Title) async throws { try await send("/sync/history/remove", title, [:]) }
+
+    public func rate(_ title: Title, _ rating: Int) async throws {
+        guard (1...10).contains(rating) else { return }
+        try await send("/sync/ratings", title, ["rating": rating])
+    }
+
+    private func send(_ path: String, _ title: Title, _ more: [String: Any]) async throws {
         var ids: [String: Any] = [:]
         ids["imdb"] = title.ids.imdb
         ids["tmdb"] = title.ids.tmdb
         ids["simkl"] = title.ids.simkl
-        let entry: [String: Any] = ["to": status.rawValue, "title": title.name, "ids": ids]
-        let body = try JSONSerialization.data(withJSONObject: [title.kind == .movie ? "movies" : "shows": [entry]])
-        _ = try await personal("/sync/add-to-list", body: body)
+        let entry = more.merging(["title": title.name, "ids": ids]) { a, _ in a }
+        let answer = try await personal(path, body: try JSONSerialization.data(withJSONObject: [title.kind == .movie ? "movies" : "shows": [entry]]))
+        struct Receipt: Decodable {
+            struct Missing: Decodable { let movies: Lossy<Skipped>?, shows: Lossy<Skipped>? }
+            struct Skipped: Decodable {}
+            let not_found: Missing?
+        }
+        // Simkl says yes even when it didn't know the title.
+        if let missing = (try? JSONDecoder().decode(Receipt.self, from: answer))?.not_found,
+           !(missing.movies?.items ?? []).isEmpty || !(missing.shows?.items ?? []).isEmpty {
+            throw ServiceError("Simkl doesn't know \(title.name).")
+        }
     }
 
     private func personal(_ path: String, _ query: [String: String] = [:], body: Data? = nil) async throws -> Data {
@@ -232,29 +292,76 @@ public actor Simkl {
 
     // MARK: The public catalog
 
-    /// What people are watching this week. These are plain files that don't count toward anyone's limit.
-    public func trending(_ type: SimklType) async throws -> [Title] {
-        let answer = try await http.load(request("/discover/trending/\(type.catalog)/week_100.json", host: "data.simkl.in"))
+    public enum Span: String, Codable, Sendable { case today, week }
+
+    /// What people are watching. These are plain files that don't count toward anyone's limit.
+    public func trending(_ type: SimklType, _ span: Span = .week) async throws -> [Title] {
+        let body = try await file("/discover/trending/\(type.catalog)/\(span.rawValue)_100.json")
+        return try JSONDecoder().decode(Lossy<SimklMedia>.self, from: body).items.compactMap { $0.value(type) }.filter { $0.nuvioID != nil }
+    }
+
+    /// Movies that came out to watch at home, the newest first.
+    public func newAtHome() async throws -> [MovieRelease] {
+        let body = try await file("/discover/dvd/releases_100.json")
+        return try JSONDecoder().decode(Lossy<SimklCalendar.Extra>.self, from: body).items.compactMap { extra in
+            guard let title = extra.media.value(.movies), title.nuvioID != nil, let home = Day(extra.dvd_date) else { return nil }
+            return MovieRelease(title: title, dates: MovieDates(theaters: Day(extra.media.release_date), home: home), interest: extra.watched ?? 0)
+        }
+    }
+
+    /// Movies that open in a month, the most wanted first. Simkl has the months up to three from now.
+    public func movies(in month: Month, atLeast interest: Int = 100) async throws -> [MovieRelease] {
+        try JSONDecoder().decode(SimklCalendar.self, from: try await calendar(.movies, month)).movies(atLeast: interest)
+    }
+
+    /// The month's episodes of the series with these Simkl ids.
+    public func airings(of ids: [SimklType: Set<Int>], in month: Month, zone: TimeZone = .current) async throws -> [Airing] {
+        var out: [Airing] = []
+        for type in [SimklType.shows, .anime] {
+            guard let wanted = ids[type], !wanted.isEmpty else { continue }
+            out += try JSONDecoder().decode(SimklCalendar.self, from: try await calendar(type, month)).airings(of: wanted, type: type, zone: zone)
+        }
+        return out.sorted { ($0.day, $0.time ?? .distantPast) < ($1.day, $1.time ?? .distantPast) }
+    }
+
+    /// A movie's dates in a country, and its trailers.
+    public func facts(of movie: Title, country: String) async throws -> MovieFacts? {
+        guard let (type, id) = try await simklID(of: movie), type == .movies else { return nil }
+        return try JSONDecoder().decode(SimklMovieFacts.self, from: try await page(type, id)).value(country: country)
+    }
+
+    private func calendar(_ type: SimklType, _ month: Month) async throws -> Data {
+        try await file("/calendar/v2/\(month.year)/\(month.month)/\(type == .movies ? "movie_release" : type.catalog).json")
+    }
+
+    private func file(_ path: String) async throws -> Data {
+        let answer = try await http.load(request(path, host: "data.simkl.in"))
         guard answer.status == 200 else { throw SimklError.server(answer.status) }
-        return try JSONDecoder().decode(Lossy<SimklMedia>.self, from: answer.body).items.compactMap { $0.value(type) }.filter { $0.nuvioID != nil }
+        return answer.body
     }
 
     /// Titles people who liked this one recommend, then similar ones.
     public func related(to title: Title) async throws -> [Title] {
         guard let (type, id) = try await simklID(of: title) else { return [] }
-        if let kept = related[id] { return kept }
         struct Answer: Decodable { let users_recommendations: Lossy<SimklMedia>?, similar: Lossy<SimklMedia>? }
-        let answer = try await http.load(request("/\(type.catalog)/\(id)", ["extended": "full"]))
-        guard answer.status == 200 else { throw SimklError.server(answer.status) }
-        let body = try JSONDecoder().decode(Answer.self, from: answer.body)
+        let body = try JSONDecoder().decode(Answer.self, from: try await page(type, id))
         var out: [Title] = []
         for media in (body.users_recommendations?.items ?? []) + (body.similar?.items ?? []) {
             let kind: SimklType = media.type == "movie" ? .movies : media.type == "anime" ? .anime : media.type == nil ? type : .shows
             guard let found = media.value(kind), found.nuvioID != nil, !found.isSame(as: title), !out.contains(where: { $0.isSame(as: found) }) else { continue }
             out.append(found)
         }
-        related[id] = out
         return out
+    }
+
+    /// Everything Simkl has on one title, kept while the app is open.
+    private func page(_ type: SimklType, _ id: Int) async throws -> Data {
+        if let kept = pages[id] { return kept }
+        let answer = try await http.load(request("/\(type.catalog)/\(id)", ["extended": "full"]))
+        guard answer.status == 200 else { throw SimklError.server(answer.status) }
+        if pages.count > 80 { pages = [:] }
+        pages[id] = answer.body
+        return answer.body
     }
 
     /// The same title with its IMDb id, for links that only have another site's.

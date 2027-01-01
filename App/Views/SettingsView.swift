@@ -21,6 +21,12 @@ struct SettingsView: View {
                         Button("Connect Simkl") { showsSimkl = true }
                     }
                 }
+                Section {
+                    LabeledContent("Library Source", value: "Simkl")
+                    LabeledContent("Watch Progress", value: "Simkl")
+                } header: { Text("Same library in Nuvio") } footer: {
+                    Text("On the TV, open Nuvio's Settings, Tracking, Sources, and choose these two. Then what you mark here shows up in Nuvio, and what you watch in Nuvio shows up here. Titles saved only in Nuvio's own library don't.")
+                }
                 Section("TV") {
                     Button { showsTV = true } label: { LabeledContent("Your TV", value: tv.tv?.name ?? "None") }
                 }
@@ -85,7 +91,7 @@ struct SimklSheet: View {
                         Button(isWorking ? "Connecting…" : "Connect") { Task { await start() } }
                             .disabled(isWorking || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } header: { Text("Your Simkl Client ID") } footer: {
-                        Text("Free, and needed once. Make an app in Simkl's developer settings with any name, then copy its Client ID. This app never needs the Client Secret.")
+                        Text("Free, and needed once. Make an app in Simkl's developer settings with any name. When it asks for the kind, choose “TV, devices & command line”. Then copy its Client ID. This app never needs the Client Secret.")
                     }
                     Section { Link("Open Simkl's developer settings", destination: URL(string: "https://simkl.com/settings/developer/")!) }
                 }

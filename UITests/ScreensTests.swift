@@ -9,58 +9,110 @@ final class ScreensTests: XCTestCase {
         app.launch()
     }
 
-    private func shot(_ name: String) {
-        Thread.sleep(forTimeInterval: 3)
+    private func shot(_ name: String, after seconds: Double = 3) {
+        Thread.sleep(forTimeInterval: seconds)
         let picture = XCTAttachment(screenshot: app.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
     }
 
-    func testHomeAndPlaying() {
-        XCTAssertTrue(app.staticTexts["Trending movies"].waitForExistence(timeout: 60))
-        XCTAssertTrue(app.staticTexts["For you"].waitForExistence(timeout: 60), "Suggestions made from the library")
-        XCTAssertTrue(app.staticTexts["43% watched"].exists)
-        shot("1-Home")
-        app.swipeUp()
-        shot("2-Home-lower")
-        app.swipeDown()
-        app.buttons["Breaking Bad"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Play S2 E4 on TV"].waitForExistence(timeout: 30))
-        shot("3-Series")
-        app.buttons["Play S2 E4 on TV"].tap()
-        XCTAssertTrue(app.staticTexts["Breaking Bad S2 E4 is open in Nuvio"].waitForExistence(timeout: 10))
-        shot("4-Playing")
-        app.swipeUp()
-        app.swipeUp()
-        shot("5-Episodes")
+    /// Scrolls until something is on screen, and a little more so it isn't under the tab bar.
+    private func scroll(to element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<14 {
+            if element.exists, element.isHittable, element.frame.maxY < app.frame.height * 0.75 { return }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(element.exists, "Never scrolled to \(element)", file: file, line: line)
     }
 
-    func testSearch() {
-        app.tabBars.buttons["Search"].tap()
-        shot("6-Search")
-        let field = app.searchFields.firstMatch
+    func testHome() {
+        XCTAssertTrue(app.staticTexts["Keep watching"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Top 10 movies"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["43% watched"].exists)
+        shot("01-Home", after: 5)
+        for (index, name) in ["Top 10 shows", "In theaters now", "This week", "Opening soon", "Your library"].enumerated() {
+            scroll(to: app.staticTexts[name])
+            shot("0\(index + 2)-Home-\(name)")
+        }
+    }
+
+    func testTopTenAndTheaters() {
+        XCTAssertTrue(app.staticTexts["Top 10 movies"].waitForExistence(timeout: 90))
+        scroll(to: app.staticTexts["Top 10 movies"])
+        app.staticTexts["Top 10 movies"].tap()
+        XCTAssertTrue(app.staticTexts["10"].waitForExistence(timeout: 10))
+        shot("10-TopTen")
+        app.navigationBars.buttons.firstMatch.tap()
+        scroll(to: app.staticTexts["In theaters now"])
+        let all = app.buttons.matching(identifier: "See all").allElementsBoundByIndex.min { abs($0.frame.midY - app.staticTexts["In theaters now"].frame.midY) < abs($1.frame.midY - app.staticTexts["In theaters now"].frame.midY) }
+        all?.tap()
+        XCTAssertTrue(app.buttons["Trailer"].firstMatch.waitForExistence(timeout: 20))
+        shot("11-Theaters")
+        app.staticTexts["Dune: Part Three"].firstMatch.exists ? app.buttons["Dune: Part Three"].firstMatch.tap() : app.buttons["Trailer"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Tell me when it's home"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Release dates"].waitForExistence(timeout: 20))
+        shot("12-InTheaters")
+        app.buttons["Tell me when it's home"].tap()
+        XCTAssertTrue(app.buttons["You'll get a reminder"].waitForExistence(timeout: 5))
+        app.buttons["Trailer"].firstMatch.tap()
+        shot("13-Trailer", after: 9)
+    }
+
+    func testShowAndMarking() {
+        XCTAssertTrue(app.buttons["Breaking Bad"].firstMatch.waitForExistence(timeout: 90))
+        scroll(to: app.buttons["Breaking Bad"].firstMatch)
+        app.buttons["Breaking Bad"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Play S2 E4 on TV"].waitForExistence(timeout: 30))
+        shot("20-Show")
+        app.buttons["Play S2 E4 on TV"].tap()
+        XCTAssertTrue(app.staticTexts["Breaking Bad S2 E4 is open in Nuvio"].waitForExistence(timeout: 10))
+        shot("21-Playing", after: 0)
+        XCTAssertTrue(app.staticTexts["3 of 13 watched"].exists || app.buttons.containing(NSPredicate(format: "label CONTAINS '3 of 13 watched'")).firstMatch.exists)
+        scroll(to: app.buttons["Mark S2 E4 watched"])
+        Thread.sleep(forTimeInterval: 4)
+        app.buttons["Mark S2 E4 watched"].tap()
+        XCTAssertTrue(app.buttons["Unmark S2 E4"].waitForExistence(timeout: 5))
+        shot("22-Episodes")
+        for _ in 0..<5 where !app.buttons["Mark watched"].isHittable { app.swipeDown() }
+        XCTAssertTrue(app.buttons["Play S2 E5 on TV"].exists, "Goes on from the one just ticked")
+        app.buttons["Mark watched"].tap()
+        XCTAssertTrue(app.staticTexts["How much have you seen?"].waitForExistence(timeout: 5))
+        app.buttons["Rate 9 of 10"].tap()
+        shot("23-Mark")
+        app.buttons["Mark show as completed"].tap()
+        XCTAssertTrue(app.buttons["Seen · 9/10"].waitForExistence(timeout: 10))
+    }
+
+    func testExplore() {
+        app.tabBars.buttons["Explore"].tap()
+        XCTAssertTrue(app.staticTexts["Coming soon"].waitForExistence(timeout: 90))
+        shot("30-Explore")
+        let field = app.textFields.firstMatch
         field.tap()
         field.typeText("dune")
         XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 30))
-        shot("7-Results")
+        shot("31-Results")
         app.buttons["Clear text"].firstMatch.tap()
+        field.tap()
         field.typeText("https://www.imdb.com/title/tt0133093/")
         XCTAssertTrue(app.staticTexts["The Matrix"].waitForExistence(timeout: 30), "A link opens its title")
-        shot("8-Link")
+        shot("32-Link")
     }
 
-    func testLibraryRemoteAndSettings() {
-        XCTAssertTrue(app.staticTexts["43% watched"].waitForExistence(timeout: 60))
+    func testCalendarLibraryRemoteAndSettings() {
+        XCTAssertTrue(app.staticTexts["43% watched"].waitForExistence(timeout: 90))
+        app.tabBars.buttons["Calendar"].tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'your shows'")).firstMatch.waitForExistence(timeout: 40))
+        shot("40-Calendar")
+        app.buttons["Next month"].tap()
+        shot("41-Calendar-next")
         app.tabBars.buttons["Library"].tap()
-        XCTAssertTrue(app.staticTexts["Next: S2 E4 · 10 of 62"].waitForExistence(timeout: 10))
-        app.buttons["History"].tap()
-        shot("9-Library")
+        XCTAssertTrue(app.staticTexts["Up next S2 E4"].waitForExistence(timeout: 10))
+        shot("42-Library")
         app.tabBars.buttons["Remote"].tap()
-        shot("A-Remote")
+        shot("43-Remote")
         app.buttons["Settings"].firstMatch.tap()
-        shot("B-Settings")
-        app.swipeUp()
-        shot("C-Settings-lower")
+        shot("44-Settings")
     }
 }

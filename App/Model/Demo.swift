@@ -20,7 +20,10 @@ struct DemoWeb: HTTPLoading {
 
     private static let shows = """
     {"shows":[
-    {"status":"watching","last_watched_at":"2026-12-30T21:00:00Z","last_watched":"S02E03","next_to_watch":"S02E04","watched_episodes_count":10,"total_episodes_count":62,"show":{"title":"Breaking Bad","year":2008,"ids":{"simkl":11121,"imdb":"tt0903747","tmdb":"1396"}}},
+    {"status":"watching","last_watched_at":"2026-12-30T21:00:00Z","last_watched":"S02E03","next_to_watch":"S02E04","watched_episodes_count":10,"total_episodes_count":62,"seasons":[{"number":1,"episodes":[{"number":1},{"number":2},{"number":3},{"number":4},{"number":5},{"number":6},{"number":7}]},{"number":2,"episodes":[{"number":1},{"number":2},{"number":3}]}],"show":{"title":"Breaking Bad","year":2008,"ids":{"simkl":11121,"imdb":"tt0903747","tmdb":"1396"}}},
+    {"status":"watching","last_watched_at":"2026-12-28T21:00:00Z","last_watched":"S01E02","next_to_watch":"S01E03","watched_episodes_count":2,"total_episodes_count":8,"show":{"title":"Harry Potter","year":2026,"poster":"21/2147497789b8818986","ids":{"simkl":2140963,"imdb":"tt13918446","tmdb":"224377"}}},
+    {"status":"watching","last_watched_at":"2026-12-27T21:00:00Z","last_watched":"S06E06","next_to_watch":"S06E07","watched_episodes_count":56,"total_episodes_count":60,"show":{"title":"Only Murders in the Building","year":2021,"ids":{"simkl":1578542,"imdb":"tt11691774"}}},
+    {"status":"plantowatch","added_to_watchlist_at":"2026-12-26T21:00:00Z","show":{"title":"The Pitt","year":2025,"ids":{"simkl":2416005,"imdb":"tt31938062"}}},
     {"status":"completed","last_watched_at":"2026-12-20T21:00:00Z","last_watched":"S01E05","watched_episodes_count":5,"total_episodes_count":5,"user_rating":10,"show":{"title":"Chernobyl","year":2019,"ids":{"imdb":"tt7366338"}}}]}
     """
     private static let movies = """

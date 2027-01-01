@@ -10,10 +10,11 @@ struct RemoteView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                TabHeader(name: "Remote").padding(.top, 8)
                 VStack(spacing: 26) {
                     if !tv.isConnected {
                         Button { showsTV = true } label: { Label(tv.tv == nil ? "Choose your TV" : "TV not connected", systemImage: "tv") }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(BigButton())
                     }
                     controls.disabled(!tv.isConnected).opacity(tv.isConnected ? 1 : 0.4)
                 }
@@ -21,8 +22,8 @@ struct RemoteView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
             }
-            .navigationTitle(tv.tv?.name ?? "Remote")
-            .topButtons()
+            .background(Color.page)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showsTV) { TVSheet() }
             .sensoryFeedback(.impact(weight: .light), trigger: presses)
         }
@@ -39,7 +40,7 @@ struct RemoteView: View {
                 key(.dpadUp, "Up", "chevron.up")
                 HStack(spacing: 10) {
                     key(.dpadLeft, "Left", "chevron.left")
-                    Button { press(.dpadCenter) } label: { Text("OK").font(.title3.bold()).frame(width: 96, height: 96).background(.tint, in: .circle) }
+                    Button { press(.dpadCenter) } label: { Text("OK").font(.wide(.title3)).foregroundStyle(Color.onAmber).frame(width: 96, height: 96).background(Color.amber, in: .circle) }
                         .buttonStyle(.plain)
                     key(.dpadRight, "Right", "chevron.right")
                 }
@@ -62,14 +63,14 @@ struct RemoteView: View {
                 key(.fastForward, "Fast forward", "forward.fill")
             }
             HStack {
-                TextField("Type on the TV", text: $text).textFieldStyle(.roundedBorder).autocorrectionDisabled().onSubmit(send)
+                TextField("Type on the TV", text: $text).autocorrectionDisabled().onSubmit(send).padding(.horizontal, 14).frame(height: 48).background(Color.card, in: .rect(cornerRadius: 13))
                 Button("Send", action: send).disabled(text.isEmpty)
             }
         }
     }
 
     private func key(_ code: KeyCode, _ name: String, _ symbol: String) -> some View {
-        Button { press(code) } label: { Image(systemName: symbol).font(.title2).frame(width: 66, height: 66).background(.quaternary, in: .circle) }
+        Button { press(code) } label: { Image(systemName: symbol).font(.title2).frame(width: 66, height: 66).foregroundStyle(Color.ink).background(Color.control, in: .circle) }
             .buttonStyle(.plain)
             .buttonRepeatBehavior([.dpadUp, .dpadDown, .dpadLeft, .dpadRight, .volumeUp, .volumeDown].contains(code) ? .enabled : .disabled)
             .accessibilityLabel(name)

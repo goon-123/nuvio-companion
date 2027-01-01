@@ -23,9 +23,11 @@ public struct SavedTitle: Codable, Hashable, Identifiable, Sendable {
     public var lastWatched: Episode?
     /// The next episode, in the season numbers IMDb and Nuvio use.
     public var next: Episode?
+    /// The ids of the episodes watched, in the same numbers.
+    public var watched: Set<String>?
 
     public init(title: Title, type: SimklType, status: SimklStatus, lastWatchedAt: Date? = nil, addedAt: Date? = nil,
-                userRating: Int? = nil, watchedEpisodes: Int = 0, totalEpisodes: Int = 0, lastWatched: Episode? = nil, next: Episode? = nil) {
+                userRating: Int? = nil, watchedEpisodes: Int = 0, totalEpisodes: Int = 0, lastWatched: Episode? = nil, next: Episode? = nil, watched: Set<String>? = nil) {
         self.title = title
         self.type = type
         self.status = status
@@ -36,6 +38,7 @@ public struct SavedTitle: Codable, Hashable, Identifiable, Sendable {
         self.totalEpisodes = totalEpisodes
         self.lastWatched = lastWatched
         self.next = next
+        self.watched = watched
     }
 
     public var id: String { title.ids.simkl.map { "simkl:\($0)" } ?? title.id }
@@ -65,6 +68,9 @@ public struct SimklLibrary: Codable, Sendable {
     public var watermark: String?
     var removals: [String: String] = [:]
     public var checkedAt: Date?
+    /// Goes up when more is kept about each title, so a copy saved by an older version is read again in full.
+    var format: Int? = Self.currentFormat
+    static let currentFormat = 2
 
     public init(items: [SavedTitle] = [], paused: [PausedItem] = [], watermark: String? = nil) {
         self.items = items
@@ -73,6 +79,33 @@ public struct SimklLibrary: Codable, Sendable {
     }
 
     public func item(for title: Title) -> SavedTitle? { items.first { $0.title.isSame(as: title) } }
+
+    /// Every episode of a series that was watched. An anime has an entry for each season.
+    public func watchedEpisodes(of title: Title) -> Set<String> {
+        items.filter { $0.title.isSame(as: title) || ($0.title.ids.imdb != nil && $0.title.ids.imdb == title.ids.imdb) }
+            .reduce(into: []) { $0.formUnion($1.watched ?? []) }
+    }
+
+    /// Shows a change right away. Simkl's answer replaces it at the next sync.
+    public mutating func apply(_ title: Title, status: SimklStatus? = nil, rating: Int? = nil, now: Date = Date()) {
+        let index = items.firstIndex { $0.title.isSame(as: title) } ?? {
+            items.append(SavedTitle(title: title, type: title.kind == .movie ? .movies : title.isAnime ? .anime : .shows,
+                                    status: status ?? (title.kind == .movie ? .completed : .watching), addedAt: now))
+            return items.count - 1
+        }()
+        if let status {
+            items[index].status = status
+            if status == .completed {
+                items[index].lastWatchedAt = now
+                items[index].next = nil
+                items[index].watchedEpisodes = items[index].totalEpisodes
+            }
+        }
+        if let rating { items[index].userRating = rating }
+    }
+
+    /// Takes out what `apply` added and Simkl hasn't named yet.
+    public mutating func forgetUnconfirmed() { items.removeAll { $0.title.ids.simkl == nil } }
 
     public func items(_ status: SimklStatus, type: SimklType? = nil) -> [SavedTitle] {
         items.filter { $0.status == status && (type == nil || $0.type == type) }
@@ -133,7 +166,7 @@ struct SimklMedia: Decodable {
         let rating = ratings?["imdb"]?.rating?.text ?? ratings?["simkl"]?.rating?.text
         return Title(kind: isMovie ? .movie : .series,
                      ids: .init(imdb: imdb, tmdb: ids["tmdb"]?.text, simkl: (ids["simkl"] ?? ids["simkl_id"])?.int),
-                     name: name, year: year?.text ?? release_date.map { String($0.suffix(4)) },
+                     name: name, year: year?.text ?? Day(release_date).map { String($0.year) },
                      poster: SimklImage.poster(poster), background: SimklImage.fanart(fanart), rating: rating,
                      overview: overview, genres: genres ?? [], runtime: runtime?.text.map { Int($0) == nil ? $0 : "\($0) min" },
                      isAnime: type == .anime)
@@ -169,7 +202,23 @@ struct SimklEntry: Decodable {
         return SavedTitle(title: title, type: type, status: status ?? .watching, lastWatchedAt: Dates.parse(last_watched_at),
                            addedAt: Dates.parse(added_to_watchlist_at), userRating: user_rating?.int,
                            watchedEpisodes: watched_episodes_count ?? 0, totalEpisodes: total_episodes_count ?? 0,
-                           lastWatched: mapped(last_watched, type), next: mapped(next_to_watch, type))
+                           lastWatched: mapped(last_watched, type), next: mapped(next_to_watch, type), watched: watched(type))
+    }
+
+    /// Simkl lists only the episodes that were watched.
+    private func watched(_ type: SimklType) -> Set<String>? {
+        guard let seasons else { return nil }
+        var out = Set<String>()
+        for season in seasons.items {
+            for episode in season.episodes?.items ?? [] {
+                if type == .anime, let mapped = episode.tvdb, let s = mapped.season, let e = mapped.episode {
+                    out.insert("\(s):\(e)")
+                } else if let s = season.number, let e = episode.number {
+                    out.insert("\(s):\(e)")
+                }
+            }
+        }
+        return out
     }
 
     /// Simkl gives each season of an anime its own page and counts its episodes from 1. Its TVDB numbers are the ones

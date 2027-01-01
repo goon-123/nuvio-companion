@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: '5.0'
     ENABLE_BARE_SLASH_REGEX: 'YES'
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '0.1.0'
+    MARKETING_VERSION: '0.2.0'
     CURRENT_PROJECT_VERSION: '1'
 packages:
   CompanionKit:
@@ -37,6 +37,8 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocalNetworkUsageDescription: Finds your TV on the Wi-Fi and opens titles on it.
         NSBonjourServices: [_androidtvremote2._tcp, _googlecast._tcp]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.nuviocompanion.dates]
         ITSAppUsesNonExemptEncryption: false
   UITests:
     type: bundle.ui-testing

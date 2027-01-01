@@ -2,9 +2,11 @@
 
 An iPhone app to choose what to watch and play it in [Nuvio](https://github.com/NuvioMedia/NuvioTV) on an Android TV.
 
-- **Home:** what's up next, suggestions made from your history, and what's trending.
-- **Search:** by name, by genre, or with a link from IMDb, Trakt, Simkl, TMDB or Letterboxd.
-- **Library:** your Simkl history and lists.
+- **Home:** what to go on with, the top 10 movies and shows today or this week, what's in theaters, and suggestions made from your history.
+- **Explore:** by name, by category, or with a link from IMDb, Trakt, Simkl, TMDB or Letterboxd.
+- **Calendar:** new episodes of your shows, and when movies open. Reminders for movies, in theaters or at home.
+- **Library:** your Simkl lists. Mark a whole show, a season or single episodes, and rate them.
+- Trailers play in the app.
 - **Remote:** basic controls for the TV.
 
 Not made by Nuvio or Simkl.
@@ -24,7 +26,9 @@ Either way, playback starts by itself only when Nuvio is set to choose the first
 
 ## Simkl
 
-The app asks for a Client ID, which is free: make an app in [Simkl's developer settings](https://simkl.com/settings/developer/). The Client Secret isn't needed. The sign-in is kept in the iPhone's Keychain.
+The app asks for a Client ID, which is free: make an app in [Simkl's developer settings](https://simkl.com/settings/developer/). When it asks for the kind, choose "TV, devices & command line". The Client Secret isn't needed. The sign-in is kept in the iPhone's Keychain.
+
+For the same library on the TV, set Library Source and Watch Progress to Simkl in Nuvio's Settings, under Tracking, Sources.
 
 ## Build
 

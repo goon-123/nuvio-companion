@@ -8,9 +8,11 @@ public struct Cinemeta: Sendable {
     public struct Details: Sendable {
         public var title: Title
         public var episodes: [Episode]
-        public init(title: Title, episodes: [Episode]) {
+        public var trailers: [Trailer]
+        public init(title: Title, episodes: [Episode], trailers: [Trailer] = []) {
             self.title = title
             self.episodes = episodes
+            self.trailers = trailers
         }
     }
 
@@ -53,7 +55,8 @@ public struct Cinemeta: Sendable {
         }
         guard let meta = try? JSONDecoder().decode(MetaAnswer.self, from: response.body).meta, let title = meta.title(kind) else { return nil }
         let episodes = (meta.videos?.items ?? []).compactMap(\.value)
-        return Details(title: title, episodes: episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) })
+        return Details(title: title, episodes: episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) },
+                       trailers: (meta.trailers?.items ?? []).compactMap { Trailer(youtube: $0.source, name: $0.type) })
     }
 
     /// For an id that doesn't say whether it's a movie or a series.
@@ -91,6 +94,9 @@ public struct Cinemeta: Sendable {
         let runtime: Loose?
         let moviedb_id: Loose?
         let videos: Lossy<Video>?
+        let trailers: Lossy<Clip>?
+
+        struct Clip: Decodable { let source: String?, type: String? }
 
         func title(_ kind: Title.Kind) -> Title? {
             guard id.hasPrefix("tt"), !name.isEmpty else { return nil }
