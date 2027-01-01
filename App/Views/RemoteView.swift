@@ -22,6 +22,7 @@ struct RemoteView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
             }
+            .clockShade()
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showsTV) { TVSheet() }

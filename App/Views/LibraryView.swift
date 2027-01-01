@@ -26,6 +26,7 @@ struct LibraryView: View {
                 .padding(.bottom, 90)
             }
             .refreshable { await model.syncLibrary(force: true) }
+            .clockShade()
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
             .pages()

@@ -26,6 +26,7 @@ struct HomeView: View {
                 .ignoresSafeArea(edges: .top)
                 .refreshable { await model.refresh(force: true) }
             }
+            .clockShade()
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
             .pages()
@@ -268,11 +269,11 @@ private struct TopTenRow: View {
                     Segments(options: [(true, "Today"), (false, "This week")], selection: $isToday, isAmber: true).frame(width: 164)
                 }
                 .padding(.horizontal)
-                SideScroll(spacing: 8) {
+                SideScroll(spacing: 14) {
                     ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
                         NavigationLink(value: title) {
-                            HStack(alignment: .bottom, spacing: -14) {
-                                Numeral(text: "\(index + 1)").stroke(Color.amber, lineWidth: 2.5).frame(width: index == 9 ? 104 : 64, height: 92).padding(.bottom, 4)
+                            HStack(alignment: .bottom, spacing: -16) {
+                                Numeral(text: "\(index + 1)").stroke(Color.amber, lineWidth: 2.5).frame(width: index == 0 ? 52 : index == 9 ? 128 : 84, height: 84).padding(.bottom, 4)
                                 WebImage(url: title.anyPoster).frame(width: 112, height: 168).clipShape(.rect(cornerRadius: 11))
                             }
                         }

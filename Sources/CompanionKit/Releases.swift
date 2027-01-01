@@ -199,8 +199,10 @@ struct SimklMovieFacts: Decodable {
         // 1 premiere, 2 a few theaters, 3 theaters, 4 digital, 5 disc, 6 television.
         let local = MovieDates(theaters: first(3) ?? first(2), home: [first(4), first(6)].compactMap { $0 }.min(), disc: first(5))
         let isLocal = local.theaters != nil || local.atHome != nil
-        let videos = (trailers?.items ?? []).filter { $0.type == nil || $0.type == "trailer" || $0.type == "teaser" }
-            .compactMap { Trailer(youtube: $0.youtube, name: $0.name) }
+        // Teasers are mostly short ads, so they only count when there's nothing else.
+        let all = trailers?.items ?? []
+        let full = all.filter { $0.type == nil || $0.type == "trailer" }
+        let videos = (full.isEmpty ? all.filter { $0.type == "teaser" } : full).compactMap { Trailer(youtube: $0.youtube, name: $0.name) }
         return MovieFacts(dates: isLocal ? local : MovieDates(theaters: Day(released)), trailers: Array(videos.prefix(8)), isLocal: isLocal)
     }
 }

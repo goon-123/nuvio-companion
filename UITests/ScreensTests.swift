@@ -57,6 +57,9 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.buttons["You'll get a reminder"].waitForExistence(timeout: 5))
         app.buttons["Trailer"].firstMatch.tap()
         shot("13-Trailer", after: 9)
+        app.buttons["Done"].tap()
+        scroll(to: app.staticTexts["At home"])
+        shot("14-Dates")
     }
 
     func testShowAndMarking() {

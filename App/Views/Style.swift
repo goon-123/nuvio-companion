@@ -150,7 +150,8 @@ struct Numeral: Shape {
         for glyph in glyphs {
             var one = glyph
             if let shape = CTFontCreatePathForGlyph(font, glyph, nil) {
-                out.addPath(Path(shape), transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: x, ty: 0))
+                // The font draws some digits with strokes that cross; only the outer edge is wanted.
+                out.addPath(Path(shape.normalized(using: .winding)), transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: x, ty: 0))
             }
             x += CTFontGetAdvancesForGlyphs(font, .horizontal, &one, nil, 1) - 6
         }
@@ -175,6 +176,20 @@ struct DateTile: View {
         .frame(width: 52, height: 52)
         .background(Color.control, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Keeps the clock readable when a page scrolls under it.
+    func clockShade() -> some View {
+        overlay(alignment: .top) {
+            GeometryReader { space in
+                LinearGradient(stops: [.init(color: .page.opacity(0.9), location: 0), .init(color: .page.opacity(0.75), location: 0.7), .init(color: .page.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: space.safeAreaInsets.top + 6)
+                    .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 

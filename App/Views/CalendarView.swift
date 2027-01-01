@@ -32,6 +32,7 @@ struct CalendarView: View {
                 }
                 .padding(.bottom, 90)
             }
+            .clockShade()
             .background(Color.page)
             .toolbar(.hidden, for: .navigationBar)
             .pages()
