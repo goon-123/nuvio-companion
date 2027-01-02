@@ -106,11 +106,6 @@ final class ScreensTests: XCTestCase {
         field.typeText("dune")
         XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 30))
         shot("31-Results")
-        app.buttons["Clear text"].firstMatch.tap()
-        field.tap()
-        field.typeText("https://www.imdb.com/title/tt0133093/")
-        XCTAssertTrue(app.staticTexts["The Matrix"].waitForExistence(timeout: 30), "A link opens its title")
-        shot("32-Link")
         for (name, mark) in [("interstellar", "Watched"), ("heat", "In your list"), ("breaking bad", "Watching")] {
             app.buttons["Clear text"].firstMatch.tap()
             field.tap()
@@ -119,6 +114,11 @@ final class ScreensTests: XCTestCase {
             XCTAssertTrue(marked.waitForExistence(timeout: 30), "\(name) is marked \(mark)")
             shot("33-Mark-\(name)")
         }
+        app.buttons["Clear text"].firstMatch.tap()
+        field.tap()
+        field.typeText("https://www.imdb.com/title/tt0133093/")
+        XCTAssertTrue(app.staticTexts["The Matrix"].waitForExistence(timeout: 30), "A link opens its title")
+        shot("32-Link")
     }
 
     func testBrowsing() {
