@@ -128,6 +128,25 @@ extension AdbConnection {
         try await openNuvio { Nuvio.openCommand(title, component: $0) }
     }
 
+    /// Opens the title's page and presses Nuvio's own Play trailer button. Nuvio has no link to a trailer, so this
+    /// looks at the screen, and only presses OK once that button is the selected one.
+    public func playTrailer(of title: Title, pause: Duration = .seconds(1.5)) async throws {
+        try await showPage(of: title)
+        // What was on before goes away first.
+        try await Task.sleep(for: pause * 2)
+        for _ in 0..<12 {
+            switch TVScreen(try await shell(TVScreen.readCommand)).step(to: TVScreen.trailerWords) {
+            case .press:
+                try await shell("input keyevent 23")
+                return
+            case .right(let count): try await shell("input keyevent" + String(repeating: " 22", count: count))
+            case .left(let count): try await shell("input keyevent" + String(repeating: " 21", count: count))
+            case .notThere: try await Task.sleep(for: pause)
+            }
+        }
+        throw AdbError.refused("Nuvio's page is open, but its Play trailer button didn't show up. Tap Trailer to play it in YouTube instead.")
+    }
+
     /// Wakes the TV and plays a trailer in its YouTube app.
     public func play(_ trailer: Trailer) async throws {
         try await shell(Nuvio.wakeCommand)

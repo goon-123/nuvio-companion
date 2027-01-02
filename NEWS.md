@@ -1,2 +1,2 @@
-- Play a trailer on the TV, in its YouTube app
+- Play a trailer on the TV, in Nuvio or in YouTube
 - Open a movie's or series' page in Nuvio on the TV without playing it

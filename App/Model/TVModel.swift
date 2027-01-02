@@ -267,10 +267,13 @@ final class TVModel {
     /// Opens the title's page in Nuvio, without playing anything.
     func showPage(of title: Title) { send(.page, of: title) }
 
-    /// Plays a trailer in the TV's YouTube app.
-    func playTrailer(_ trailer: Trailer, of title: Title) { send(.trailer(trailer), of: title) }
+    /// Plays the title's trailer in Nuvio.
+    func playTrailer(of title: Title) { send(.trailer, of: title) }
 
-    private enum Request { case play(Episode?), page, trailer(Trailer) }
+    /// Plays this trailer in the TV's YouTube app.
+    func playInYouTube(_ trailer: Trailer, of title: Title) { send(.youTube(trailer), of: title) }
+
+    private enum Request { case play(Episode?), page, trailer, youTube(Trailer) }
 
     private func send(_ request: Request, of title: Title) {
         playing?.cancel()
@@ -306,7 +309,11 @@ final class TVModel {
             done = "\(name) is open in Nuvio"
         case .trailer:
             name = "\(title.name)'s trailer"
-            done = "\(name) is on your TV"
+            // Only USB debugging can press Nuvio's button for it.
+            done = useDebugging ? "\(name) is on in Nuvio" : "Nuvio is open. Choose Play trailer on its page."
+        case .youTube:
+            name = "\(title.name)'s trailer"
+            done = "\(name) is on in YouTube"
         }
         guard let tv else {
             activity = .failed("Choose your TV first.")
@@ -325,7 +332,8 @@ final class TVModel {
                 switch request {
                 case .play(let episode): try await connection.play(title, episode: episode)
                 case .page: try await connection.showPage(of: title)
-                case .trailer(let trailer): try await connection.play(trailer)
+                case .trailer: try await connection.playTrailer(of: title)
+                case .youTube(let trailer): try await connection.play(trailer)
                 }
                 finish(done)
                 return
@@ -341,7 +349,7 @@ final class TVModel {
             }
         }
         var target = Nuvio.link(for: title)
-        if case .trailer(let trailer) = request { target = trailer.link }
+        if case .youTube(let trailer) = request { target = trailer.link }
         guard let link = target else {
             activity = .failed("Nuvio can't open this title: it has no IMDb or TMDB id.")
             return

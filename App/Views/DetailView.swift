@@ -118,8 +118,9 @@ struct DetailView: View {
     /// What else the TV can show of it.
     private var onTV: some View {
         HStack(spacing: 10) {
-            if let trailer = trailers.first {
-                Button { tv.playTrailer(trailer, of: title) } label: { Label("Trailer on TV", systemImage: "film").frame(maxWidth: .infinity) }
+            if !trailers.isEmpty {
+                Button { tv.playTrailer(of: title) } label: { Label("Trailer on TV", systemImage: "film").frame(maxWidth: .infinity) }
+                    .disabled(title.nuvioID == nil)
             }
             Button { tv.showPage(of: title) } label: { Label("Page on TV", systemImage: "tv").frame(maxWidth: .infinity) }
                 .disabled(title.nuvioID == nil)

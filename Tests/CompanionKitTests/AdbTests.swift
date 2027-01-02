@@ -6,6 +6,8 @@ private final class FakeTV: AdbStream, @unchecked Sendable {
     let knowsKey: Bool
     let answers: [(String, String)]
     private(set) var ran: [String] = []
+    /// What the screen shows, one for each time it's read.
+    var screens: [String] = []
     private(set) var offeredKey: Data?
     private var out = Data()
     private let lock = NSLock()
@@ -40,7 +42,7 @@ private final class FakeTV: AdbStream, @unchecked Sendable {
             send(.init(command: .okay, first: 77, second: id))
             // Something left over from another command is not part of this one's answer.
             send(.init(command: .write, first: 5, second: 9999, payload: Data("stray".utf8)))
-            for part in (answers.first { command.hasPrefix($0.0) }?.1 ?? "").split(separator: "|") {
+            for part in (command.hasPrefix("uiautomator") && !screens.isEmpty ? screens.removeFirst() : answers.first { command.hasPrefix($0.0) }?.1 ?? "").split(separator: "|") {
                 send(.init(command: .write, first: 77, second: id, payload: Data(part.utf8)))
             }
             send(.init(command: .close, first: 77, second: id))
@@ -91,6 +93,38 @@ final class AdbTests: XCTestCase {
         XCTAssertEqual(tv.ran.suffix(2), ["input keyevent 224", "am start -f 0x10000000 -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=2GfZl4kuVNI'"])
         let without = try await AdbConnection.open(FakeTV(knowsKey: true, answers: [("am start", "Error: no\n")]), key: FakeKey())
         await assertThrows(AdbError.refused("The TV couldn't open YouTube: Error: no")) { try await without.play(Trailer(youtube: "2GfZl4kuVNI", name: nil)!) }
+    }
+
+    func testPressesNuviosTrailerButton() async throws {
+        /// Nuvio's row of buttons: Play, add, watched, trailer. A tab lower down says Trailers too.
+        func screen(selected: Int, trailer: Bool = true) -> String {
+            let names = ["Play S2E4", "Add to library", "Mark watched"] + (trailer ? ["Play trailer"] : [])
+            let buttons = names.enumerated().map { index, name in
+                let inner = index == 0 ? "<node text=\"\(name)\" content-desc=\"\" focusable=\"false\" focused=\"false\" bounds=\"[120,610][280,650]\" />" : ""
+                return "<node text=\"\" content-desc=\"\(index == 0 ? "" : name)\" focusable=\"true\" focused=\"\(index == selected)\" bounds=\"[\(100 + index * 220),600][\(300 + index * 220),660]\">\(inner)</node>"
+            }
+            return "<hierarchy><node text=\"\" content-desc=\"\" focusable=\"true\" focused=\"false\" bounds=\"[0,0][1920,1080]\">" + buttons.joined()
+                + "<node text=\"Trailers\" content-desc=\"\" focusable=\"true\" focused=\"false\" bounds=\"[500,900][700,960]\" /></node></hierarchy>"
+        }
+        XCTAssertEqual(TVScreen(screen(selected: 0)).step(to: TVScreen.trailerWords), .right(3))
+        XCTAssertEqual(TVScreen(screen(selected: 3)).step(to: TVScreen.trailerWords), .press)
+        XCTAssertEqual(TVScreen(screen(selected: 0, trailer: false)).step(to: TVScreen.trailerWords), .notThere, "The tab isn't the button")
+        XCTAssertEqual(TVScreen("").step(to: TVScreen.trailerWords), .notThere)
+        for name in ["Reproducir tráiler", "Regarder la bande-annonce", "Трейлер", "予告編を再生"] {
+            XCTAssertEqual(TVScreen(screen(selected: 0).replacingOccurrences(of: "Play trailer", with: name)).step(to: TVScreen.trailerWords), .right(3), name)
+        }
+
+        let tv = FakeTV(knowsKey: true, answers: [(find, "com.nuvio.tv.test/com.nuvio.tv.MainActivity\n")])
+        tv.screens = ["", screen(selected: 0, trailer: false), screen(selected: 0), screen(selected: 2), screen(selected: 3)]
+        try await AdbConnection.open(tv, key: FakeKey()).playTrailer(of: heat, pause: .zero)
+        XCTAssertEqual(tv.ran.filter { $0.hasPrefix("input") }, ["input keyevent 224", "input keyevent 22 22 22", "input keyevent 22", "input keyevent 23"])
+
+        let without = FakeTV(knowsKey: true, answers: [(find, "a/com.nuvio.tv.MainActivity\n"), ("uiautomator", screen(selected: 0, trailer: false))])
+        do {
+            try await AdbConnection.open(without, key: FakeKey()).playTrailer(of: heat, pause: .zero)
+            XCTFail("There was no trailer")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("didn't show up")) }
+        XCTAssertFalse(without.ran.contains("input keyevent 23"), "Never presses another button")
     }
 
     func testOffersItsKeyToANewTV() async throws {

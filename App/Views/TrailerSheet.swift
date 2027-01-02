@@ -24,12 +24,20 @@ struct TrailerSheet: View {
                             Link("Open in YouTube", destination: URL(string: playing.link)!).font(.footnote.weight(.semibold))
                         }
                         .padding(.horizontal)
-                        Button {
-                            tv.playTrailer(playing, of: title)
-                            dismiss()
-                        } label: { Label("Play trailer on TV", systemImage: "tv").frame(maxWidth: .infinity) }
-                            .buttonStyle(BigButton())
-                            .padding(.horizontal)
+                        HStack(spacing: 10) {
+                            Button {
+                                tv.playTrailer(of: title)
+                                dismiss()
+                            } label: { Label("Nuvio on TV", systemImage: "tv").frame(maxWidth: .infinity) }
+                                .buttonStyle(BigButton())
+                                .disabled(title.nuvioID == nil)
+                            Button {
+                                tv.playInYouTube(playing, of: title)
+                                dismiss()
+                            } label: { Label("YouTube on TV", systemImage: "play.rectangle").frame(maxWidth: .infinity) }
+                                .buttonStyle(BigButton(isMain: false))
+                        }
+                        .padding(.horizontal)
                         if trailers.count > 1 { others }
                     } else if isLoading {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
