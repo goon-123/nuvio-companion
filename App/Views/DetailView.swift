@@ -43,6 +43,7 @@ struct DetailView: View {
                 header
                 VStack(alignment: .leading, spacing: 14) {
                     if isWaiting { waitButton } else { playButton }
+                    onTV
                     actions
                     if let problem { Text(problem).font(.footnote).foregroundStyle(Color.amber) }
                     tags
@@ -110,8 +111,21 @@ struct DetailView: View {
             Label(isOn ? "You'll get a reminder" : isOpening ? "Tell me when it opens" : "Tell me when it's home", systemImage: isOn ? "bell.fill" : "bell").frame(maxWidth: .infinity)
         }
         .buttonStyle(BigButton(isMain: !isOn))
-        Button("Open it in Nuvio anyway") { play(nil) }.font(.footnote.weight(.semibold)).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, minHeight: 32)
+        Button("Play it on TV anyway") { play(nil) }.font(.footnote.weight(.semibold)).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, minHeight: 32)
             .disabled(title.nuvioID == nil)
+    }
+
+    /// What else the TV can show of it.
+    private var onTV: some View {
+        HStack(spacing: 10) {
+            if let trailer = trailers.first {
+                Button { tv.playTrailer(trailer, of: title) } label: { Label("Trailer on TV", systemImage: "film").frame(maxWidth: .infinity) }
+            }
+            Button { tv.showPage(of: title) } label: { Label("Page on TV", systemImage: "tv").frame(maxWidth: .infinity) }
+                .disabled(title.nuvioID == nil)
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
+        .buttonStyle(BigButton(isMain: false))
     }
 
     private var actions: some View {

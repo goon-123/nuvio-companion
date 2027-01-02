@@ -82,6 +82,17 @@ final class AdbTests: XCTestCase {
         XCTAssertTrue(tv.ran[2].hasPrefix("am start -n 'com.nuvio.app/com.nuvio.tv.MainActivity'"), tv.ran[2])
     }
 
+    func testOpensAPageAndATrailer() async throws {
+        let tv = FakeTV(knowsKey: true, answers: [(find, "com.nuvio.tv.test/com.nuvio.tv.MainActivity\n")])
+        let connection = try await AdbConnection.open(tv, key: FakeKey())
+        try await connection.showPage(of: heat)
+        XCTAssertEqual(tv.ran.last, "am start -n 'com.nuvio.tv.test/com.nuvio.tv.MainActivity' -f 0x14008000 -a android.intent.action.VIEW -d 'nuvio://movie/tt0113277'")
+        try await connection.play(Trailer(youtube: "2GfZl4kuVNI", name: nil)!)
+        XCTAssertEqual(tv.ran.suffix(2), ["input keyevent 224", "am start -f 0x10000000 -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=2GfZl4kuVNI'"])
+        let without = try await AdbConnection.open(FakeTV(knowsKey: true, answers: [("am start", "Error: no\n")]), key: FakeKey())
+        await assertThrows(AdbError.refused("The TV couldn't open YouTube: Error: no")) { try await without.play(Trailer(youtube: "2GfZl4kuVNI", name: nil)!) }
+    }
+
     func testOffersItsKeyToANewTV() async throws {
         let tv = FakeTV(knowsKey: false)
         let asked = Flag()

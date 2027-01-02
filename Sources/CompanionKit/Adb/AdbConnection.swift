@@ -120,16 +120,35 @@ public actor AdbConnection {
 extension AdbConnection {
     /// Wakes the TV and plays the title in Nuvio.
     public func play(_ title: Title, episode: Episode?) async throws {
+        try await openNuvio { Nuvio.playCommand(title, episode: episode, component: $0) }
+    }
+
+    /// Wakes the TV and opens the title's page in Nuvio, without playing anything.
+    public func showPage(of title: Title) async throws {
+        try await openNuvio { Nuvio.openCommand(title, component: $0) }
+    }
+
+    /// Wakes the TV and plays a trailer in its YouTube app.
+    public func play(_ trailer: Trailer) async throws {
+        try await shell(Nuvio.wakeCommand)
+        try await start(Nuvio.trailerCommand(trailer), app: "YouTube")
+    }
+
+    private func openNuvio(_ makeCommand: (String) -> String?) async throws {
         try await shell(Nuvio.wakeCommand)
         guard let component = Nuvio.component(in: try await shell(Nuvio.findCommand)) else {
             throw AdbError.refused("Nuvio isn't installed on this TV.")
         }
-        guard let command = Nuvio.playCommand(title, episode: episode, component: component) else {
+        guard let command = makeCommand(component) else {
             throw AdbError.refused("Nuvio can't open this title: it has no IMDb or TMDB id.")
         }
+        try await start(command, app: "Nuvio")
+    }
+
+    private func start(_ command: String, app: String) async throws {
         let answer = try await shell(command)
         if answer.contains("Error") || answer.contains("Exception") {
-            throw AdbError.refused("The TV couldn't open Nuvio: \(answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))")
+            throw AdbError.refused("The TV couldn't open \(app): \(answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))")
         }
     }
 }

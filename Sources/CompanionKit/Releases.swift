@@ -153,6 +153,7 @@ public struct Trailer: Codable, Hashable, Identifiable, Sendable {
     public var youtube: String
     public var name: String
     public var id: String { youtube }
+    public var link: String { "https://www.youtube.com/watch?v=\(youtube)" }
 
     /// Only ids that look like YouTube's, since they go into a web page.
     public init?(youtube: String?, name: String?) {

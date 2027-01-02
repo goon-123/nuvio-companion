@@ -5,6 +5,7 @@ import WebKit
 /// Plays a title's trailers without leaving the app.
 struct TrailerSheet: View {
     @Environment(AppModel.self) private var model
+    @Environment(TVModel.self) private var tv
     @Environment(\.dismiss) private var dismiss
     let title: Title
     @State var trailers: [Trailer]
@@ -20,9 +21,15 @@ struct TrailerSheet: View {
                         HStack {
                             Text(title.name).font(.wide(.title3)).foregroundStyle(Color.ink)
                             Spacer()
-                            Link("Open in YouTube", destination: URL(string: "https://www.youtube.com/watch?v=\(playing.youtube)")!).font(.footnote.weight(.semibold))
+                            Link("Open in YouTube", destination: URL(string: playing.link)!).font(.footnote.weight(.semibold))
                         }
                         .padding(.horizontal)
+                        Button {
+                            tv.playTrailer(playing, of: title)
+                            dismiss()
+                        } label: { Label("Play trailer on TV", systemImage: "tv").frame(maxWidth: .infinity) }
+                            .buttonStyle(BigButton())
+                            .padding(.horizontal)
                         if trailers.count > 1 { others }
                     } else if isLoading {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 120)

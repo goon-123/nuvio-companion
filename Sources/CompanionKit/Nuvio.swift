@@ -51,6 +51,11 @@ public enum Nuvio {
         link(for: title).map { "am start -n \(quote(component)) -f 0x14008000 -a android.intent.action.VIEW -d \(quote($0))" }
     }
 
+    /// Plays a trailer in the TV's YouTube app.
+    public static func trailerCommand(_ trailer: Trailer) -> String {
+        "am start -f 0x10000000 -a android.intent.action.VIEW -d \(quote(trailer.link))"
+    }
+
     public static let wakeCommand = "input keyevent 224"
 
     static func quote(_ text: String) -> String {

@@ -261,11 +261,23 @@ final class TVModel {
     func play(_ title: Title, episode: Episode?, recordIn model: AppModel) {
         // Over pairing Nuvio picks the episode, so which one it was isn't known.
         if tv != nil { model.remember(title, episode: useDebugging ? episode : nil) }
+        send(.play(episode), of: title)
+    }
+
+    /// Opens the title's page in Nuvio, without playing anything.
+    func showPage(of title: Title) { send(.page, of: title) }
+
+    /// Plays a trailer in the TV's YouTube app.
+    func playTrailer(_ trailer: Trailer, of title: Title) { send(.trailer(trailer), of: title) }
+
+    private enum Request { case play(Episode?), page, trailer(Trailer) }
+
+    private func send(_ request: Request, of title: Title) {
         playing?.cancel()
         // Asks iOS for the few seconds this takes, in case the phone is locked right after.
         let extra = UIApplication.shared.beginBackgroundTask()
         playing = Task {
-            await open(title, episode: episode)
+            await open(title, request)
             if !Task.isCancelled {
                 // Lets the last key get out before the connection can close.
                 try? await Task.sleep(for: .milliseconds(500))
@@ -283,8 +295,19 @@ final class TVModel {
         activity = nil
     }
 
-    private func open(_ title: Title, episode: Episode?) async {
-        let name = title.name + (episode.map { " \($0.code)" } ?? "")
+    private func open(_ title: Title, _ request: Request) async {
+        let name: String, done: String
+        switch request {
+        case .play(let episode):
+            name = title.name + (episode.map { " \($0.code)" } ?? "")
+            done = "\(name) is open in Nuvio"
+        case .page:
+            name = "\(title.name)'s page"
+            done = "\(name) is open in Nuvio"
+        case .trailer:
+            name = "\(title.name)'s trailer"
+            done = "\(name) is on your TV"
+        }
         guard let tv else {
             activity = .failed("Choose your TV first.")
             return
@@ -292,15 +315,19 @@ final class TVModel {
         activity = .working("Opening \(name) on \(tv.name)…")
         if isDemo {
             try? await Task.sleep(for: .seconds(1))
-            finish("\(name) is open in Nuvio")
+            finish(done)
             return
         }
         if useDebugging {
             do {
                 let connection = try await debugConnection(wait: 8)
                 defer { connection.close() }
-                try await connection.play(title, episode: episode)
-                finish("\(name) is open in Nuvio")
+                switch request {
+                case .play(let episode): try await connection.play(title, episode: episode)
+                case .page: try await connection.showPage(of: title)
+                case .trailer(let trailer): try await connection.play(trailer)
+                }
+                finish(done)
                 return
             } catch AdbError.refused(let reason) {
                 activity = .failed(reason)
@@ -313,7 +340,9 @@ final class TVModel {
                 }
             }
         }
-        guard let link = Nuvio.link(for: title) else {
+        var target = Nuvio.link(for: title)
+        if case .trailer(let trailer) = request { target = trailer.link }
+        guard let link = target else {
             activity = .failed("Nuvio can't open this title: it has no IMDb or TMDB id.")
             return
         }
@@ -328,8 +357,8 @@ final class TVModel {
         }
         guard !Task.isCancelled else { return }
         remote.launch(appLink: link)
-        guard pressPlay else {
-            finish("\(title.name) is open in Nuvio")
+        guard pressPlay, case .play = request else {
+            finish(done)
             return
         }
         activity = .working("Nuvio is opening \(title.name). Pressing Play in a moment…")
