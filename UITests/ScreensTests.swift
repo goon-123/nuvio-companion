@@ -43,6 +43,24 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    /// Scrolls far past what the page starts with.
+    private func checkEndless(_ name: String, atLeast count: Int) {
+        XCTAssertTrue(app.buttons["poster"].firstMatch.waitForExistence(timeout: 60))
+        var seen = Set<String>()
+        for _ in 0..<40 where seen.count < count {
+            seen.formUnion(app.buttons.matching(identifier: "poster").allElementsBoundByIndex.map(\.label))
+            app.swipeUp(velocity: .fast)
+        }
+        XCTAssertGreaterThanOrEqual(seen.count, count, name)
+    }
+
+    func testEndless() {
+        XCTAssertTrue(app.buttons["Documentaries"].waitForExistence(timeout: 90))
+        app.buttons["Documentaries"].tap()
+        checkEndless("Documentaries", atLeast: 130)
+        shot("70-Endless")
+    }
+
     func testTopTenAndTheaters() {
         XCTAssertTrue(app.staticTexts["Top 10 movies"].waitForExistence(timeout: 90))
         scroll(to: app.staticTexts["Top 10 movies"])

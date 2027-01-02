@@ -209,7 +209,7 @@ struct BrowseView: View {
         let asked = browse
         problem = nil
         do {
-            if asked.needsCatalog, asked.isInCatalog {
+            if asked.needsCatalog || page > 1, asked.isInCatalog {
                 if model.isConnected {
                     do {
                         // The catalog can't put the oldest first, so that's done here with the best known ones.
@@ -222,7 +222,8 @@ struct BrowseView: View {
                         new = new.filter { !known.contains($0.id) }
                         if asked.sort == .oldest { new = asked.apply(to: new) }
                         found += new
-                        isDone = asked.sort == .oldest || count < 60 || new.isEmpty || page >= 20
+                        // A page can come back short, or with only known ones, and still not be the last.
+                        isDone = asked.sort == .oldest || count == 0 || page >= 40
                         page += 1
                         return
                     } catch {
@@ -239,7 +240,9 @@ struct BrowseView: View {
             guard asked == browse, !Task.isCancelled else { return }
             found = asked.apply(to: all)
             gems = asked.network == nil ? Browse.hiddenGems(in: all) : []
-            isDone = true
+            // The whole catalog goes on after these, from about where they end.
+            isDone = asked.needsCatalog || !model.isConnected
+            page = max(1, min(all.count, 500) / 60) + 1
         } catch {
             guard asked == browse, !Task.isCancelled else { return }
             problem = error.localizedDescription

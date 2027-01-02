@@ -54,7 +54,7 @@ struct DetailView: View {
                 if title.kind == .series { episodeList }
                 MakerRow(heading: "Cast and crew", makers: makers.filter { $0.kind == .person })
                 MakerRow(heading: "Studios", makers: makers.filter { $0.kind == .studio })
-                PosterRow(heading: "More like this", titles: related)
+                PosterRow(heading: "More like this", titles: related, more: .like([title] + related))
             }
             .padding(.bottom, 90)
         }

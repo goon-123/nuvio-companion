@@ -67,7 +67,7 @@ jobs:
       matrix:
         include:
           - {part: 1, tests: testHome testExplore}
-          - {part: 2, tests: testTopTenAndTheaters}
+          - {part: 2, tests: testTopTenAndTheaters testEndless}
           - {part: 3, tests: testShowAndMarking testCalendarLibraryRemoteAndSettings}
           - {part: 4, tests: testBrowsing}
           - {part: 5, tests: testPad, device: iPad}

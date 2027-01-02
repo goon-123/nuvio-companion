@@ -1,1 +1,2 @@
 - Trailer on TV waits longer for Nuvio's button, and says what to do when it can't press it
+- Lists keep going as you scroll: Home, See all, Explore's categories and More like this

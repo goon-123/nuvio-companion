@@ -16,6 +16,8 @@ extension Title {
 /// Where a tap can lead besides a title.
 enum Route: Hashable {
     case topTen(Title.Kind), theaters, browse(Browse), maker(Maker), titles(String, [Title])
+    /// Starts with these and goes on. The flag leaves out what's in the library.
+    case endless(String, [Title], Endless.Source, isNew: Bool)
 }
 
 extension View {
@@ -30,6 +32,8 @@ extension View {
                 case .maker(let maker): MakerView(maker: maker)
                 case .titles(let name, let titles):
                     ScrollView { PosterGrid(titles: titles).padding() }.pushedPage(name)
+                case .endless(let name, let titles, let source, let isNew):
+                    ScrollView { EndlessGrid(source: source, start: titles, isNew: isNew).padding(.vertical) }.pushedPage(name)
                 }
             }
     }
@@ -157,12 +161,28 @@ struct PosterRow: View {
     let heading: String
     var note: String?
     let titles: [Title]
+    /// Where "See all" goes on after these.
+    var more: Endless.Source?
+    var isNew = false
 
     var body: some View {
         if !titles.isEmpty {
+            let all = more.map { Route.endless(heading, titles, $0, isNew: isNew) } ?? .titles(heading, titles)
             VStack(alignment: .leading, spacing: 12) {
-                Heading(heading, note: note, all: .titles(heading, titles))
-                SideScroll { ForEach(titles.prefix(20)) { PosterCard(title: $0) } }
+                Heading(heading, note: note, all: all)
+                SideScroll {
+                    ForEach(titles.prefix(40)) { PosterCard(title: $0) }
+                    if more != nil || titles.count > 40 {
+                        NavigationLink(value: all) {
+                            VStack(spacing: 8) {
+                                Image(systemName: "arrow.right").font(.title3.weight(.semibold))
+                                Text("See more").font(.footnote.weight(.semibold))
+                            }
+                            .foregroundStyle(Color.amber).frame(width: 118, height: 177).background(Color.card, in: .rect(cornerRadius: 11))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }
@@ -173,6 +193,54 @@ struct PosterGrid: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 18) {
             ForEach(titles) { PosterCard(title: $0, width: nil) }
+        }
+    }
+}
+
+/// Posters that go on as far as someone scrolls.
+struct EndlessGrid: View {
+    @Environment(AppModel.self) private var model
+    let source: Endless.Source
+    var start: [Title] = []
+    /// Leaves out what's in the library.
+    var isNew = false
+    @State private var added: [Title] = []
+    @State private var list: Endless?
+    @State private var page = 0
+    @State private var blanks = 0
+    @State private var isDone = false
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(spacing: 18) {
+            PosterGrid(titles: start + added).padding(.horizontal)
+            if let problem {
+                VStack(spacing: 10) {
+                    Text(problem).font(.footnote).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
+                    Button("Try again") { Task { await more() } }.font(.footnote.weight(.semibold)).foregroundStyle(Color.amber)
+                }
+                .frame(maxWidth: .infinity).padding()
+            } else if !isDone {
+                // Coming on screen is what loads the next page.
+                LazyVStack { ProgressView().padding(30).id(page).task(id: page) { await more() } }
+            }
+        }
+    }
+
+    private func more() async {
+        problem = nil
+        let list = list ?? Endless(source, after: start, simkl: model.simkl, catalog: model.catalog)
+        self.list = list
+        do {
+            let new = try await list.next()
+            added += isNew ? new.filter { model.marks[$0] == nil } : new
+            // A few pages in a row with nothing to show is as good as the end.
+            blanks = new.isEmpty ? blanks + 1 : 0
+            isDone = await list.isDone || blanks >= 6
+            page += 1
+        } catch {
+            guard !Task.isCancelled else { return }
+            problem = error.localizedDescription
         }
     }
 }

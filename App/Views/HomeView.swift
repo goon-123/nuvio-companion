@@ -7,7 +7,6 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var filter = Filter.all
     @State private var showsSimkl = false
-    @State private var documentaries: [Title] = []
 
     var body: some View {
         NavigationStack {
@@ -67,10 +66,11 @@ struct HomeView: View {
             theaters
             ThisWeek()
             openingSoon
-            PosterRow(heading: "For you", titles: model.suggestions.forYou)
+            PosterRow(heading: "For you", titles: model.suggestions.forYou, more: .like(model.suggestions.forYou), isNew: true)
             because(nil)
             LibraryPeek()
-            PosterRow(heading: "Popular anime", titles: model.trending.anime)
+            PosterRow(heading: "Popular anime", titles: model.trending.anime, more: .popular([.anime]))
+            endless("Keep exploring", "Popular movies and shows that aren't in your library", [.shows, .movies], [], isNew: true)
         case .movies:
             KeepWatching(kind: .movie)
             TopTenRow(kind: .movie)
@@ -78,25 +78,17 @@ struct HomeView: View {
             openingSoon
             PosterRow(heading: "New to watch at home", titles: model.releases.atHome.map(\.title))
             because(.movie)
-            PosterRow(heading: "Popular this week", titles: model.trending.movies)
+            endless("Popular movies", nil, [.movies], model.trending.movies)
         case .series:
             KeepWatching(kind: .series)
             TopTenRow(kind: .series)
             ThisWeek()
             because(.series)
-            PosterRow(heading: "Popular this week", titles: model.trending.shows)
+            endless("Popular series", nil, [.shows], model.trending.shows)
         case .anime:
-            PosterGrid(titles: model.trending.anime).padding(.horizontal)
+            EndlessGrid(source: .popular([.anime]), start: model.trending.anime).id("anime \(model.trending.anime.count)")
         case .documentaries:
-            PosterGrid(titles: documentaries).padding(.horizontal)
-                .overlay(alignment: .top) { if documentaries.isEmpty { ProgressView().padding(.top, 40) } }
-                .task {
-                    guard documentaries.isEmpty else { return }
-                    async let movies = try? model.catalog.popular(.movie, genre: "Documentary")
-                    async let series = try? model.catalog.popular(.series, genre: "Documentary")
-                    let (some, more) = await (movies ?? [], series ?? [])
-                    documentaries = Array(some.prefix(30) + more.prefix(30))
-                }
+            EndlessGrid(source: .documentaries).id("documentaries")
         }
     }
 
@@ -126,7 +118,18 @@ struct HomeView: View {
 
     private func because(_ kind: Title.Kind?) -> some View {
         ForEach(model.suggestions.rows) { row in
-            PosterRow(heading: "Because you watched \(row.because.name)", titles: kind == nil ? row.titles : row.titles.filter { $0.kind == kind })
+            PosterRow(heading: "Because you watched \(row.because.name)", titles: kind == nil ? row.titles : row.titles.filter { $0.kind == kind },
+                      more: .like(row.titles, only: kind), isNew: true)
+        }
+    }
+
+    /// The end of the page, which keeps going.
+    @ViewBuilder private func endless(_ name: String, _ note: String?, _ types: [SimklType], _ start: [Title], isNew: Bool = false) -> some View {
+        if !model.trending.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Heading(name, note: note)
+                EndlessGrid(source: .popular(types), start: start, isNew: isNew).id("\(name) \(start.count)")
+            }
         }
     }
 }

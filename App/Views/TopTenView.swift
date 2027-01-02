@@ -143,7 +143,7 @@ struct TheatersView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                ForEach(model.inTheaters.prefix(20)) { release in card(release).padding(.horizontal) }
+                ForEach(model.inTheaters) { release in card(release).padding(.horizontal) }
                 if model.inTheaters.isEmpty { ContentUnavailableView("Nothing loaded", systemImage: "ticket", description: Text("Pull down on Home to try again.")) }
                 Heading("Opening soon", note: "Tap the bell for a reminder").padding(.top, 10)
                 ComingList(releases: model.opening)
