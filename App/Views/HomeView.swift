@@ -15,7 +15,7 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 34) {
                         VStack(alignment: .leading, spacing: 22) {
-                            top(inset: space.safeAreaInsets.top)
+                            top(inset: space.safeAreaInsets.top, width: space.size.width)
                             Chips(options: [(Filter.all, "All"), (.movies, "Movies"), (.series, "Series"), (.anime, "Anime"), (.documentaries, "Documentaries")], selection: $filter)
                         }
                         notices
@@ -34,13 +34,14 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder private func top(inset: CGFloat) -> some View {
+    @ViewBuilder private func top(inset: CGFloat, width: CGFloat) -> some View {
         let kind: Title.Kind? = filter == .movies ? .movie : filter == .series ? .series : nil
         let featured = filter == .anime || filter == .documentaries ? [] : model.featured(kind)
         if featured.isEmpty {
             TabHeader(name: "Companion").padding(.top, inset + 8)
         } else {
-            Heroes(items: featured, inset: inset).id(kind)
+            // Turning an iPad would leave it between two pictures, so it starts over for another width.
+            Heroes(items: featured, inset: inset).id("\(String(describing: kind)) \(width)")
         }
     }
 
@@ -197,7 +198,7 @@ private struct Hero: View {
                     .buttonStyle(BigButton())
                 TrailerButton(title: title) { Label("Trailer", systemImage: "film") }.buttonStyle(BigButton(isMain: false))
                 if model.isConnected {
-                    Button { Task { await plan() } } label: { Image(systemName: saved?.mark.symbol ?? "plus") }
+                    Button { Task { await plan() } } label: { Image(systemName: saved == nil ? "plus" : saved == .completed ? "checkmark" : "bookmark.fill") }
                         .buttonStyle(BigButton(isMain: false)).disabled(saved != nil).accessibilityLabel(saved?.mark.name ?? "Plan to watch")
                 }
             }

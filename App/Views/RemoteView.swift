@@ -561,9 +561,8 @@ struct SideRemote: View {
         }
         .padding(18)
         .frame(width: 336, height: height)
-        .background(Color.card, in: .rect(cornerRadius: 32))
-        .overlay { RoundedRectangle(cornerRadius: 32).strokeBorder(Color.control, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.55), radius: 30)
+        .background { RoundedRectangle(cornerRadius: 32).fill(Color.card).shadow(color: .black.opacity(0.55), radius: 30) }
+        .overlay { RoundedRectangle(cornerRadius: 32).strokeBorder(Color.control, lineWidth: 1).allowsHitTesting(false) }
         .contentShape(.rect(cornerRadius: 32))
         .padding(12)
     }

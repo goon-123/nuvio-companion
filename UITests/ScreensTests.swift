@@ -11,7 +11,11 @@ final class ScreensTests: XCTestCase {
 
     private func shot(_ name: String, after seconds: Double = 3) {
         Thread.sleep(forTimeInterval: seconds)
-        let picture = XCTAttachment(screenshot: app.screenshot())
+        // A picture of the app alone is cut off when an iPad is held sideways. Drawing it again turns it upright.
+        let screen = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = screen.scale
+        let picture = XCTAttachment(image: UIGraphicsImageRenderer(size: screen.size, format: format).image { _ in screen.draw(at: .zero) })
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
