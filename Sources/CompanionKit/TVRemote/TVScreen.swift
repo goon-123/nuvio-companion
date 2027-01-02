@@ -14,7 +14,7 @@ struct TVScreen {
 
     enum Step: Equatable { case left(Int), right(Int), press, notThere }
 
-    static let readCommand = "uiautomator dump /data/local/tmp/companion.xml >/dev/null 2>&1 && cat /data/local/tmp/companion.xml; rm -f /data/local/tmp/companion.xml"
+    static let readCommand = "uiautomator dump /data/local/tmp/companion.xml 2>&1; cat /data/local/tmp/companion.xml 2>/dev/null; rm -f /data/local/tmp/companion.xml"
 
     /// "Trailer" in the languages Nuvio writes it in, without accents.
     static let trailerWords = ["trailer", "trejler", "bande-annonce", "elozetes", "zwiastun", "anonsa", "napovednik", "fragman", "трейл", "треил", "τρειλερ",

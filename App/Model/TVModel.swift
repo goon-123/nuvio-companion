@@ -309,8 +309,7 @@ final class TVModel {
             done = "\(name) is open in Nuvio"
         case .trailer:
             name = "\(title.name)'s trailer"
-            // Only USB debugging can press Nuvio's button for it.
-            done = useDebugging ? "\(name) is on in Nuvio" : "Nuvio is open. Choose Play trailer on its page."
+            done = "\(name) is on in Nuvio"
         case .youTube:
             name = "\(title.name)'s trailer"
             done = "\(name) is on in YouTube"
@@ -319,7 +318,11 @@ final class TVModel {
             activity = .failed("Choose your TV first.")
             return
         }
-        activity = .working("Opening \(name) on \(tv.name)…")
+        if case .trailer = request, useDebugging {
+            activity = .working("Opening \(title.name) in Nuvio, then pressing Play trailer once it's there…")
+        } else {
+            activity = .working("Opening \(name) on \(tv.name)…")
+        }
         if isDemo {
             try? await Task.sleep(for: .seconds(1))
             finish(done)
@@ -341,6 +344,7 @@ final class TVModel {
                 activity = .failed(reason)
                 return
             } catch {
+                guard !Task.isCancelled else { return }
                 // Pairing can still open the title's page.
                 guard isConnected else {
                     activity = .failed(error.localizedDescription)
@@ -365,6 +369,12 @@ final class TVModel {
         }
         guard !Task.isCancelled else { return }
         remote.launch(appLink: link)
+        if case .trailer = request {
+            // Plain remote keys can't see which button is selected, so pressing one could do anything.
+            activity = .failed(useDebugging ? "USB debugging didn't answer, so only Nuvio's page is open. Choose Play trailer there."
+                : "Nuvio's page is open. Choose Play trailer there. To have it pressed for you, turn on USB debugging in this app's settings.")
+            return
+        }
         guard pressPlay, case .play = request else {
             finish(done)
             return

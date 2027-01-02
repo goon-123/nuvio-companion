@@ -125,6 +125,12 @@ final class AdbTests: XCTestCase {
             XCTFail("There was no trailer")
         } catch { XCTAssertTrue(error.localizedDescription.contains("didn't show up")) }
         XCTAssertFalse(without.ran.contains("input keyevent 23"), "Never presses another button")
+
+        let silent = FakeTV(knowsKey: true, answers: [(find, "a/com.nuvio.tv.MainActivity\n"), ("uiautomator", "ERROR: could not get idle state.\n")])
+        do {
+            try await AdbConnection.open(silent, key: FakeKey()).playTrailer(of: heat, pause: .zero)
+            XCTFail("It couldn't see the screen")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("(ERROR: could not get idle state.)"), error.localizedDescription) }
     }
 
     func testOffersItsKeyToANewTV() async throws {

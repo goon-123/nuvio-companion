@@ -134,8 +134,13 @@ extension AdbConnection {
         try await showPage(of: title)
         // What was on before goes away first.
         try await Task.sleep(for: pause * 2)
-        for _ in 0..<12 {
-            switch TVScreen(try await shell(TVScreen.readCommand)).step(to: TVScreen.trailerWords) {
+        // Nuvio adds the button only after it has found a trailer, which can take a while the first time.
+        var answer = ""
+        for _ in 0..<25 {
+            answer = try await shell(TVScreen.readCommand)
+            // Something else was asked for meanwhile: its page is not the one to press on.
+            try Task.checkCancellation()
+            switch TVScreen(answer).step(to: TVScreen.trailerWords) {
             case .press:
                 try await shell("input keyevent 23")
                 return
@@ -143,6 +148,10 @@ extension AdbConnection {
             case .left(let count): try await shell("input keyevent" + String(repeating: " 21", count: count))
             case .notThere: try await Task.sleep(for: pause)
             }
+        }
+        guard answer.contains("<hierarchy") else {
+            let reason = answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)
+            throw AdbError.refused("Nuvio's page is open, but this TV didn't say what's on its screen\(reason.isEmpty ? "" : " (\(reason))"). Choose Play trailer there.")
         }
         throw AdbError.refused("Nuvio's page is open, but its Play trailer button didn't show up. Tap Trailer to play it in YouTube instead.")
     }

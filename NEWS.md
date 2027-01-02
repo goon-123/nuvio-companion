@@ -1,6 +1,1 @@
-- Covers show what you've watched, what you're watching and what's in your list
-- Play a trailer on the TV, in Nuvio or in YouTube
-- Open a movie's or series' page in Nuvio on the TV without playing it
-- A remote made for the iPad: bigger controls, and arrows or a swipe pad
-- On the iPad, a remote that slides in over any other tab
-- The same person no longer shows twice under Cast and crew
+- Trailer on TV waits longer for Nuvio's button, and says what to do when it can't press it
